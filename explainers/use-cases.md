@@ -138,3 +138,46 @@ The use cases do not describe a protocol design. These documents describe how th
 - The user completes the payment manually in the same tab without leaving the browser.
 - After payment, the tab returns to shop.example, and the user resumes the agent.
 - The agent continues the task on shop.example from the current state of the tab. It reads the order number and uses only the access that it has.
+
+## U10. The agent works in a dedicated user context
+
+In these use cases, the session is restricted to one [user context](https://w3c.github.io/webdriver-bidi/#user-context), the "Agent" user context. The agent can use only the [storage partition](https://w3c.github.io/webdriver-bidi/#storage-partition) of the "Agent" user context, for example its cookies and local storage. It cannot use the storage partitions of the other user contexts.
+
+### U10.1. The agent opens new tabs without asking for access to each one
+
+**User task:** "Compare two hotels in Berlin for the weekend on travel.example and check their reviews on reviews.example."
+
+**Expected behavior:**
+
+- The user starts the task in the "Agent" user context.
+- The agent asks for access to the "Agent" user context and to travel.example, as in [U1](#u1-the-agent-uses-only-the-access-that-the-task-needs). It gives a reason. The user grants access to the "Agent" user context once, for all its tabs.
+- Tabs that are already open in the "Agent" user context are part of the grant. The agent asks for access to the sites of these tabs, as in [U1](#u1-the-agent-uses-only-the-access-that-the-task-needs).
+- The agent has no access to tabs in other user contexts. For the agent, these tabs do not exist.
+- The agent opens tabs in the "Agent" user context. A page can also open a new tab, for example when the agent clicks a hotel listing. The agent has access to all these tabs. It does not have to ask for it.
+- The agent navigates to reviews.example. It has no access to this site. It can ask for access at the time of use, as in [U4.2](#u42-the-task-needs-access-to-a-new-site-in-the-same-tab).
+- The user always sees in which tabs the agent can act ([actuation UI](actuation-ui.md)). This includes the tabs that the user opens in the "Agent" user context.
+- The user can revoke access to a site, pause the agent, or terminate the session at any time ([U3](#u3-the-user-revokes-access-during-the-task), [U2](#u2-the-user-interrupts-the-agent-and-changes-the-page), [U6](#u6-the-user-terminates-the-agent-session-with-one-action)).
+
+### U10.2. The agent uses only the storage partition of the "Agent" user context
+
+**User task:** "Renew the books I borrowed on library.example."
+
+**Expected behavior:**
+
+- The agent navigates to library.example. It sees that the user is not signed in.
+- The agent asks the user to sign in to library.example in the "Agent" user context. The user pauses the agent and signs in manually ([U2](#u2-the-user-interrupts-the-agent-and-changes-the-page)).
+- The agent can use the library.example account. It cannot use the sign-ins that the user has in other user contexts.
+- Signing in to library.example or signing out of it in the "Agent" user context does not change the sign-in of the user on library.example in the other user contexts.
+- The user can keep the "Agent" user context for later tasks and does not have to sign in again. The user can also remove the "Agent" user context. This removes its storage partition.
+
+### U10.3. The agent explains the user context restriction to the user
+
+**User task:** "Summarize the report in my current tab." The tab is in the "Work" user context of the user, not in the "Agent" user context.
+
+**Expected behavior:**
+
+- The agent knows that the session is restricted to the "Agent" user context.
+- The agent has no access to the report tab. It tells the user that it can only use tabs in the "Agent" user context.
+- The user cannot add the report tab to the session ([U7](#u7-the-user-adds-a-specific-tab-to-the-agent-session)). The tab belongs to the "Work" user context and cannot move to another user context.
+- The user opens the report in a new tab in the "Agent" user context. The agent has access to the new tab. It does not have to ask for it.
+- If the report needs a sign-in, the agent can ask the user to sign in to the report site in the "Agent" user context ([U10.2](#u102-the-agent-uses-only-the-storage-partition-of-the-agent-user-context)).
