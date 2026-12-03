@@ -37,6 +37,7 @@ The `commands` and `events` lists can contain only the commands and events in [C
 ```
 
 Access control is a property of the session. A navigable without a `perNavigable` entry has no access beyond user-agent defaults and appears identical to a closed tab in `browsingContext.getTree`. An empty `perNavigable` entry (empty `commands` and `events` lists) also grants no access and is skipped by `browsingContext.getTree`, but indicates that the navigable remains part of the session (for example, when paused by the user in [U2](use-cases.md#u2-the-user-interrupts-the-agent-and-changes-the-page)).
+Requesting access to a navigable (with a given set of commands) implicitly requests access to the origin that is hosted in that navigable at the time of the request (with the same set of commands). ACL requests do not implicitly request access to any other origins.
 
 The ACL does not list origins. The user agent enforces origin restrictions locally according to the [security model](security-model.md) and updates the effective ACL whenever origin eligibility changes (see [#49](https://github.com/WICG/agentic-webdriver-bidi/issues/49) on site-level scoping and opaque origins).
 
