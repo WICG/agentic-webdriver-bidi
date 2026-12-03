@@ -43,7 +43,7 @@ The explainers describe the design:
 | [Use cases](explainers/use-cases.md) | The user tasks that the proposal supports and the behavior that the user expects. |
 | [Security model](explainers/security-model.md) | The security principles and the required configuration capabilities. |
 | [Restricted sessions](explainers/restricted-sessions.md) | The session model: terminology, `session.new`, `session.changed`, a full session example, design decisions, and security considerations. |
-| [Access control lists](explainers/acl.md) | The ACL format, the algorithm that checks a command or event against the ACL, and `session.setAcl`. |
+| [Access control lists](explainers/acl.md) | The ACL format, the algorithm that checks a command or event against the ACL, and the `session.requestAccess` and `session.revokeAccess` commands. |
 | [Commands and events](explainers/commands-and-events.md) | The list of commands and events that a restricted session supports. |
 | [Actuation UI](explainers/actuation-ui.md) | The UI that the user agent shows while an agent actuates a navigable, and how the ACL controls that UI. |
 | [Extension transport](explainers/extension-transport.md) | The `browser.driver` WebExtensions API that carries WebDriver BiDi messages without a network endpoint. |
