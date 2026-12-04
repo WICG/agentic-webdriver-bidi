@@ -20,7 +20,7 @@ Related documents:
 - **Agent**: the WebDriver BiDi client controlled by an AI system.
 - **Restricted session**: a WebDriver BiDi session with `sessionType: "restricted"`. The user agent allows only the operations in the ACL of the session.
 - **Access control list (ACL)**: the list of the active access grants of a restricted session. It defines the allowed commands and events.
-- **Access grant**: one set of commands and events that the agent can use in the listed navigables, or without a navigable target. Each grant has an id.
+- **Access grant**: one set of commands and events that the agent can use in the listed navigables, or without a navigable target. Grants requested by the agent have an id; grants added by the user or the user agent have `grant: null`.
 - **Actuation command**: a command that changes the state of a navigable or acts for the user, for example a click, a key press, or a navigation. See [actuation UI](actuation-ui.md).
 - **Actuated navigable**: a navigable that an active grant lists, where the grant contains at least one actuation command.
 
@@ -75,7 +75,7 @@ The user agent sends this event when the user or the user agent changes the sess
 
 The event has two fields:
 
-- `grants`: the updated ACL, which is the full list of active access grants.
+- `grants`: the updated ACL, which is the full list of active [access grant](acl.md#the-access-control-list) objects (grants added by the user or the user agent have `grant: null`).
 - `reason`: an optional text from the user agent that explains the change (for example, the user took over control, the page navigated to a disallowed origin, or the user granted access to another navigable).
 
 When access changes, the connection stays open. Commands that the updated ACL no longer allows fail (see [#30](https://github.com/WICG/agentic-webdriver-bidi/issues/30) for error codes).

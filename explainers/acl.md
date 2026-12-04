@@ -11,7 +11,7 @@ The user agent sends the [`session.changed`](restricted-sessions.md#sessionchang
 
 The ACL is the list of the active access grants of the session. Each access grant has these fields (see [#26](https://github.com/WICG/agentic-webdriver-bidi/issues/26) for full-access shortcuts):
 
-- `grant`: the id of the grant. The user agent generates the id. The id is unique in the session.
+- `grant`: the id of the grant, or `null`. The user agent generates a unique id in the session for grants requested via `session.requestAccess`. Grants added by the user or the user agent have `grant: null`.
 - `commands`: the names of the commands that the agent can send.
 - `events`: the names of the events that the agent can receive.
 - `contexts`: the top-level traversables (navigables) to which the grant applies, or `null`.
@@ -26,7 +26,7 @@ The `commands` and `events` lists can contain only the commands and events in [C
 ```js
 [
   {
-    grant: "<grant id>",
+    grant: "<grant id>" | null,
     commands: [...commandName],
     events: [...eventName],
     contexts: [...navigableId] | null
@@ -36,7 +36,7 @@ The `commands` and `events` lists can contain only the commands and events in [C
 
 The access of the session is the union of all active grants. Two grants can list the same navigable. A command or event is allowed in that navigable if at least one of the grants contains it. A grant is active until the agent, the user, or the user agent removes it.
 
-The agent adds a grant with [`session.requestAccess`](#sessionrequestaccess) and removes a grant with [`session.revokeAccess`](#sessionrevokeaccess). The user or the user agent can also add a grant, remove a grant, or remove navigables from a grant. The user agent removes a grant that has no remaining navigable. After each of these changes, the user agent sends [`session.changed`](restricted-sessions.md#sessionchanged) with all active grants and their ids. User-agent-default access is also a set of grants. If a new session has default grants, the user agent sends `session.changed` with these grants.
+The agent adds a grant with [`session.requestAccess`](#sessionrequestaccess) and removes its own grants with [`session.revokeAccess`](#sessionrevokeaccess). The user or the user agent can also add a grant, remove a grant, or remove navigables from a grant. The user agent removes a grant that has no remaining navigable. After each of these changes, the user agent sends [`session.changed`](restricted-sessions.md#sessionchanged) with all active grants. User-agent-default access is also a set of grants. If a new session has default grants, the user agent sends `session.changed` with these grants.
 
 Access control is a property of the session. A navigable that no grant lists has no access beyond user-agent defaults and appears identical to a closed tab in `browsingContext.getTree`. Only the user agent can add a grant with empty `commands` and `events` lists. This grant also gives no access and `browsingContext.getTree` skips its navigables, but it indicates that the navigables remain part of the session (for example, when paused by the user in [U2](use-cases.md#u2-the-user-interrupts-the-agent-and-changes-the-page)).
 Requesting access to a navigable (with a given set of commands) implicitly requests access to the origin that is hosted in that navigable at the time of the request (with the same set of commands). ACL requests do not implicitly request access to any other origins.
@@ -157,7 +157,7 @@ To process `session.revokeAccess`, the user agent:
 1. Removes each id in `grants` that matches an active grant from the session ACL and updates the [actuation UI](actuation-ui.md). Ids that do not match an active grant are ignored.
 2. Returns an empty result.
 
-The agent can revoke each active grant of the session. This includes grants that the user agent added, for example for a tab that the user added in [U7](use-cases.md#u7-the-user-adds-a-specific-tab-to-the-agent-session). A grant that the user or the user agent removed is not an active grant. After a `session.changed` event, the agent uses the grant ids in that event.
+The agent can revoke only grants it requested via `session.requestAccess`; grants added by the user or the user agent have `grant: null`. A grant that the user or the user agent removed is not an active grant. After a `session.changed` event, the agent uses the grant ids in that event.
 
 Other grants do not change. If a different grant contains the same command for the same navigable, the agent keeps that access.
 
@@ -197,6 +197,7 @@ Each `session.requestAccess` call adds one grant, and `session.revokeAccess` rem
 - The agent retracts access for one step with one id. It does not calculate a new full ACL.
 - Concurrent requests do not overwrite each other.
 - The pattern is the same as `session.subscribe` and `session.unsubscribe`, which clients already implement.
+- Grants provided by the user or the user agent (`grant: null`) remain independent and cannot be revoked by the agent.
 
 ## Considered alternatives
 
