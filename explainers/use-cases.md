@@ -141,7 +141,12 @@ The use cases do not describe a protocol design. These documents describe how th
 
 ## U10. The agent has access to whole user contexts
 
-In these use cases, the agent can get access to whole [user contexts](https://w3c.github.io/webdriver-bidi/#user-context), not only to single tabs. During a session, the agent can ask for access to an existing user context, or ask to create a new one. It can have access to several user contexts. The agent cannot get access to the whole [default user context](https://w3c.github.io/webdriver-bidi/#default-user-context). Access to a user context does not give access to the [storage partitions](https://w3c.github.io/webdriver-bidi/#storage-partition) of the other user contexts, for example their cookies and local storage.
+In these use cases, the agent can get access to whole [user contexts](https://w3c.github.io/webdriver-bidi/#user-context), not only to single tabs. There are two ways to get this access:
+
+- The user selects one or more existing user contexts and gives the agent access to them.
+- The agent asks to create a new user context for a task. A new user context is empty: it has no tabs, and its [storage partition](https://w3c.github.io/webdriver-bidi/#storage-partition) has no data.
+
+The agent cannot get access to the whole [default user context](https://w3c.github.io/webdriver-bidi/#default-user-context). Access to a user context does not give access to the storage partitions of the other user contexts, for example their cookies and local storage.
 
 ### U10.1. The agent opens new tabs without asking for access to each one
 
@@ -156,16 +161,15 @@ In these use cases, the agent can get access to whole [user contexts](https://w3
 - The user always sees in which tabs the agent can act ([actuation UI](actuation-ui.md)). This includes the tabs that the user opens in the new user context.
 - The user can revoke access to the user context or to a site, pause the agent, or terminate the session at any time ([U3](#u3-the-user-revokes-access-during-the-task), [U2](#u2-the-user-interrupts-the-agent-and-changes-the-page), [U6](#u6-the-user-terminates-the-agent-session-with-one-action)).
 
-### U10.2. The agent reuses a user context from an earlier task
+### U10.2. The user gives the agent access to an existing user context
 
-**User task:** "Renew the books I borrowed on library.example."
+**User task:** "Renew the books I borrowed on library.example." The user is already signed in to library.example in one of their user contexts.
 
 **Expected behavior:**
 
-- The agent asks for access to a user context that it used for an earlier task. It gives a reason. The user grants access once, for all its tabs.
-- Tabs that are already open in this user context are part of the grant. The agent asks for access to the sites of these tabs, as in [U1](#u1-the-agent-uses-only-the-access-that-the-task-needs).
-- The agent navigates to library.example. It sees that the user is not signed in.
-- The agent asks the user to sign in to library.example in this user context. The user pauses the agent and signs in manually ([U2](#u2-the-user-interrupts-the-agent-and-changes-the-page)).
-- The agent can use the library.example account. It cannot use the sign-ins that the user has in other user contexts.
+- The user selects this user context in the user agent UI and gives the agent access to it, as in [U7](#u7-the-user-adds-a-specific-tab-to-the-agent-session). The user can do this when the session starts, or when the agent asks for a user context.
+- The agent knows which user contexts the user selected. It does not know which other user contexts exist.
+- Tabs that are already open in this user context are part of the access. The agent asks for access to the sites of these tabs, as in [U1](#u1-the-agent-uses-only-the-access-that-the-task-needs).
+- The agent navigates to library.example and asks for access to this site, as in U1. It can use the library.example account of this user context. It cannot use the sign-ins that the user has in other user contexts.
 - Signing in to library.example or signing out of it in this user context does not change the sign-in of the user on library.example in the other user contexts.
-- The user can keep this user context for later tasks and does not have to sign in again. The user can also remove the user context. This removes its storage partition.
+- The agent cannot get access to this user context again in a later session on its own. The user has to select it again.
