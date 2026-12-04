@@ -154,9 +154,8 @@ Parameters:
 
 To process `session.revokeAccess`, the user agent:
 
-1. Returns an error if an id in `grants` is not the id of an active grant. The user agent does not remove any grant.
-2. Removes the listed grants from the session ACL and updates the [actuation UI](actuation-ui.md).
-3. Returns an empty result.
+1. Removes each id in `grants` that matches an active grant from the session ACL and updates the [actuation UI](actuation-ui.md). Ids that do not match an active grant are ignored.
+2. Returns an empty result.
 
 The agent can revoke each active grant of the session. This includes grants that the user agent added, for example for a tab that the user added in [U7](use-cases.md#u7-the-user-adds-a-specific-tab-to-the-agent-session). A grant that the user or the user agent removed is not an active grant. After a `session.changed` event, the agent uses the grant ids in that event.
 
