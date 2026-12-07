@@ -20,7 +20,7 @@ Related documents:
 - **Agent**: the WebDriver BiDi client controlled by an AI system.
 - **Restricted session**: a WebDriver BiDi session with `sessionType: "restricted"`. The user agent allows only the operations in the ACL of the session.
 - **Access control list (ACL)**: the list of the access grants of a restricted session. The active grants define the allowed commands and events.
-- **Access grant**: one set of commands and events that the agent can use in one navigable, or without a navigable target. Each grant has an id and a `source`: the agent, the user, or the user agent. A grant is immutable.
+- **Access grant**: one set of commands and events that the agent can use in one navigable, in all navigables of one user context, or without a navigable target. Each grant has an id and a `source`: the agent, the user, or the user agent. A grant is immutable.
 - **Active grant** and **suspended grant**: the user agent can suspend a grant and resume it later. A suspended grant gives no access. A grant that is not suspended is active.
 - **Actuation command**: a command that changes the state of a navigable or acts for the user, for example a click, a key press, or a navigation. See [actuation UI](actuation-ui.md).
 - **Actuated navigable**: a navigable with an active grant that contains at least one actuation command.
@@ -114,6 +114,7 @@ In this example, the user pauses the agent, and the user agent suspends a grant.
         "commands": ["browsingContext.getTree", "browsingContext.captureScreenshot"],
         "events": ["browsingContext.navigationCommitted"],
         "context": "A1B2C3",
+        "userContext": null,
         "active": false
       }
     ]
@@ -171,6 +172,7 @@ sequenceDiagram
 | [U7. User adds a specific tab to the session](use-cases.md#u7-the-user-adds-a-specific-tab-to-the-agent-session) | The user grants access to a tab in the user agent UI. The user agent adds a grant for the tab and sends `session.changed` with the updated `grants`. |
 | [U8. User confirms form submission](use-cases.md#u8-the-user-confirms-the-submission-of-a-form-that-the-agent-filled-out) | The grants and user-agent origin rules scope input access to the form's tab and origin. The agent requests user confirmation in its UI before sending the submit input command. |
 | [U9. User completes part of a task manually](use-cases.md#u9-the-user-completes-part-of-a-task-manually-instead-of-granting-access) | When the tab redirects to disallowed `pay.example`, the user agent suspends the grants for the tab and sends `session.changed` with the updated `grants` and a `reason`. After manual payment returns to `shop.example`, the user resumes the agent. The user agent resumes the grants with the same ids and sends `session.changed`. See [#35](https://github.com/WICG/agentic-webdriver-bidi/issues/35) for pause/resume. |
+| [U10. Access to whole user contexts](use-cases.md#u10-the-agent-has-access-to-whole-user-contexts) | A user-context grant allows its commands and events in all tabs of one user context, also in tabs that open later. The agent creates a new user context with `browser.createUserContext` and requests grants for it via `session.requestAccess`. For an existing user context, the user selects it in the user agent UI, and the user agent adds a grant with source `"user"`. The user agent applies its origin rules to each tab. |
 
 ## Detailed design discussion
 
