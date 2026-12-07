@@ -11,11 +11,13 @@ The user agent sends the [`session.changed`](restricted-sessions.md#sessionchang
 
 The ACL is the list of the access grants of the session. Each access grant has these fields (see [#26](https://github.com/WICG/agentic-webdriver-bidi/issues/26) for full-access shortcuts):
 
-- `grant`: the id of the grant, or `null`. The user agent generates a unique id in the session for grants requested via `session.requestAccess`. Grants added by the user or the user agent have `grant: null`.
+- `grant`: the id of the grant. The user agent generates an id that is unique in the session.
+- `source`: the party that added the grant. The value is `"agent"` for a grant requested via `session.requestAccess`, `"user"` for a grant added by the user, or `"userAgent"` for a grant added by the user agent.
+- `reason`: the `reason` text of the `session.requestAccess` call that requested the grant, or `null`. The user agent stores this text. It can use the text to examine if the agent uses the access for the stated purpose.
 - `commands`: the names of the commands that the agent can send.
 - `events`: the names of the events that the agent can receive.
 - `context`: the top-level traversable (navigable) to which the grant applies, or `null`.
-- `suspended`: `true` if the user agent suspended the grant, otherwise `false`.
+- `active`: `true` if the grant gives access. `false` if the user agent suspended the grant.
 
 The value of `context` selects the scope of the grant:
 
@@ -27,34 +29,36 @@ The `commands` and `events` lists can contain only the commands and events in [C
 ```js
 [
   {
-    grant: "<grant id>" | null,
+    grant: "<grant id>",
+    source: "agent" | "user" | "userAgent",
+    reason: string | null,
     commands: [...commandName],
     events: [...eventName],
     context: navigableId | null,
-    suspended: boolean
+    active: boolean
   }
 ]
 ```
 
-A grant is active or suspended. A grant is active if `suspended` is `false`. A suspended grant gives no access. The access of the session is the union of all active grants. Two grants can be for the same navigable. A command or event is allowed in that navigable if at least one of the active grants contains it.
+A grant is active or suspended. A grant is active if `active` is `true`. A suspended grant has `active: false` and gives no access. The access of the session is the union of all active grants. Two grants can be for the same navigable. A command or event is allowed in that navigable if at least one of the active grants contains it.
 
 The agent adds grants with [`session.requestAccess`](#sessionrequestaccess) and removes its own grants with [`session.revokeAccess`](#sessionrevokeaccess). The user or the user agent can also add a grant or remove a grant. User-agent-default access is also a set of grants.
 
-A grant is immutable. Its id, `commands`, `events`, and `context` do not change after the user agent adds the grant. Only the `suspended` state changes:
+A grant is immutable. Its id, `source`, `reason`, `commands`, `events`, and `context` do not change after the user agent adds the grant. Only the `active` state changes:
 
 - The user agent can suspend a grant. Examples are a pause by the user ([U2](use-cases.md#u2-the-user-interrupts-the-agent-and-changes-the-page)) and a navigation to a disallowed origin ([U9](use-cases.md#u9-the-user-completes-part-of-a-task-manually-instead-of-granting-access)).
 - The user agent can resume a suspended grant. The grant then gives the same access with the same id.
-- The agent cannot suspend or resume a grant. The agent can revoke a suspended grant that it requested.
-- A suspension applies to one grant. The grants for other navigables stay active.
+- The agent cannot suspend or resume a grant. The agent can revoke a suspended grant with source `"agent"`.
+- A suspension applies to one grant. The other grants stay active.
 
 The user agent removes a grant when its navigable closes (see [#37](https://github.com/WICG/agentic-webdriver-bidi/issues/37)). After each change to the ACL, the user agent sends [`session.changed`](restricted-sessions.md#sessionchanged) with all grants, active and suspended. If a new session has default grants, the user agent sends `session.changed` with these grants.
 
-Access control is a property of the session. A navigable without a grant has no access beyond user-agent defaults and appears identical to a closed tab in `browsingContext.getTree`. A navigable with only suspended grants also has no access, and `browsingContext.getTree` skips it. The suspended grants indicate that the navigable remains part of the session (for example, when paused by the user in [U2](use-cases.md#u2-the-user-interrupts-the-agent-and-changes-the-page)).
+Access control is a property of the session. Read operations, such as `browsingContext.getTree`, return only the navigables for which an active grant in the session allows the operation. They do not return a navigable without a grant or a navigable with only suspended grants. The suspended grants indicate that the navigable remains part of the session (for example, when paused by the user in [U2](use-cases.md#u2-the-user-interrupts-the-agent-and-changes-the-page)).
 Requesting access to a navigable (with a given set of commands) implicitly requests access to the origin that is hosted in that navigable at the time of the request (with the same set of commands). ACL requests do not implicitly request access to any other origins.
 
 The ACL does not list origins. The user agent enforces origin restrictions locally according to the [security model](security-model.md) and suspends or resumes the affected grants when origin eligibility changes (see [#49](https://github.com/WICG/agentic-webdriver-bidi/issues/49) on site-level scoping and opaque origins).
 
-Event subscriptions are independent of the `events` lists of the grants. The agent uses `session.subscribe` and `session.unsubscribe` as usual. The user agent filters out events that the effective ACL or origin rules do not allow before it emits them (see [#29](https://github.com/WICG/agentic-webdriver-bidi/issues/29) for subscriptions).
+Event subscriptions are independent of the `events` lists of the grants. The agent uses `session.subscribe` and `session.unsubscribe` as usual. The user agent filters out events that the effective ACL or origin rules do not allow before it emits them (see [#29](https://github.com/WICG/agentic-webdriver-bidi/issues/29) for subscriptions). A subscription to an event that no active grant allows is valid. The user agent keeps the subscription and does not emit the event. When a later grant allows the event, the user agent starts to emit it. `session.changed` needs no subscription. The user agent always sends it.
 
 The ACL does not control these commands and events. They are always available in a restricted session:
 
@@ -66,6 +70,8 @@ The ACL does not control these commands and events. They are always available in
 - `session.revokeAccess`
 - `session.changed`
 - `browsingContext.getTree` without `root` (returned navigables are still filtered by the grants and origin rules)
+
+The agent sends `browsingContext.getTree` without `root` to find the tabs that it can read. An example is an existing tab that the user shares ([U7](use-cases.md#u7-the-user-adds-a-specific-tab-to-the-agent-session)). The command does not fail because of the ACL. The result contains only the navigables for which an active grant contains `browsingContext.getTree`. All other tabs of the user are absent from the result. If no such grant exists, the result is an empty list.
 
 ## Checking if the ACL allows a command or event
 
@@ -183,10 +189,10 @@ Parameters:
 
 To process `session.revokeAccess`, the user agent:
 
-1. Removes each id in `grants` that matches a grant in the session ACL (active or suspended) and updates the [actuation UI](actuation-ui.md). Ids that do not match a grant are ignored.
+1. Removes each grant in the session ACL (active or suspended) that has an id in `grants` and has source `"agent"`. It then updates the [actuation UI](actuation-ui.md). The user agent ignores ids that match no grant, and ids of grants with source `"user"` or `"userAgent"`.
 2. Returns an empty result.
 
-The agent can revoke only grants it requested via `session.requestAccess`; grants added by the user or the user agent have `grant: null`. A grant id stays valid while the grant is suspended. A grant id is not valid after the user or the user agent removes the grant.
+The agent can revoke only grants with source `"agent"`. Only the user or the user agent can remove grants with source `"user"` or `"userAgent"`. A grant id stays valid while the grant is suspended. A grant id is not valid after the user or the user agent removes the grant.
 
 Other grants do not change. If a different grant contains the same command for the same navigable, the agent keeps that access.
 
@@ -211,6 +217,14 @@ Agents must request access only when necessary and retract it after use, especia
 
 Events can expose page data, for example console messages or URLs of navigations. Thus the ACL controls events as well as commands. Separate lists let the agent request an event without a related command.
 
+### Subscriptions are independent of grants
+
+A subscription selects the events that the agent wants. A grant selects the events that the agent can receive. The user agent emits an event only if both apply. This design has these advantages:
+
+- `session.subscribe` and `session.unsubscribe` do not change. Clients use them as usual.
+- The agent subscribes one time. A suspension and a later resumption of a grant do not remove the subscription.
+- A grant for an event does not start events that the agent did not ask for.
+
 ### Navigable-scoped grants with user-agent origin enforcement
 
 The [security model](security-model.md) requires restrictions by both top-level traversable and security origin:
@@ -229,7 +243,15 @@ Each `session.requestAccess` call adds one grant for each requested item, and `s
 - The agent retracts access for one step with one id. It does not calculate a new full ACL.
 - Concurrent requests do not overwrite each other.
 - The pattern is similar to `session.subscribe` and `session.unsubscribe` with subscription ids, which clients already implement.
-- Grants provided by the user or the user agent (`grant: null`) remain independent and cannot be revoked by the agent.
+- Grants with source `"user"` or `"userAgent"` remain independent. The agent cannot revoke them.
+
+### A `source` field instead of a `null` id
+
+Each grant has an id, also the grants that the user or the user agent adds. The `source` field identifies the party that added the grant. This design has these advantages:
+
+- The user agent and its UI identify each grant in the same way.
+- The `source` field states who can remove the grant. The agent can revoke only grants with source `"agent"`.
+- The grant format has no special `null` value for the id.
 
 ### Immutable grants that the user agent can suspend
 
@@ -237,7 +259,7 @@ A grant does not change after the user agent adds it. The user agent can only su
 
 - A grant always shows the request that the user or the user agent approved. The access never becomes larger than the approved request.
 - The grant id stays valid during a pause or a visit to a disallowed origin. After the user agent resumes the grant, the agent revokes it with the same id.
-- The user agent does not add replacement grants when it decreases access. A replacement grant has `grant: null`, and the agent cannot revoke it.
+- The user agent does not add replacement grants when it decreases access. A replacement grant has source `"userAgent"`, and the agent cannot revoke it.
 - A suspended grant shows that its navigable remains part of the session.
 
 ### One navigable for each grant
@@ -246,10 +268,13 @@ A grant applies to one navigable or to no navigable. It does not contain a list 
 
 - A grant stays immutable when the user or the user agent changes the access of one navigable. The user agent suspends or removes only the grants for that navigable.
 - The access of the other navigables does not change. The user can revoke one tab without an effect on another tab ([U3](use-cases.md#u3-the-user-revokes-access-during-the-task)).
+- The user can take control of one tab. The user agent then suspends only the grants for that tab ([U2](use-cases.md#u2-the-user-interrupts-the-agent-and-changes-the-page)).
 - When a navigable closes, the user agent removes its grants. No grant contains the id of a closed navigable.
 - The approval decision is simpler. A request for one navigable cannot fail because of a different navigable.
 
 The cost is one grant id for each navigable. An agent that needs the same access in three tabs requests three grants. The `grants` lists of `session.requestAccess` and `session.revokeAccess` decrease this cost: the agent sends one call, and the user agent can show one prompt.
+
+This document does not add grants for user contexts ([U10](use-cases.md#u10-the-agent-has-access-to-whole-user-contexts)). A future `userContext` field can add them. A grant then has `context` or `userContext`, not both. The user can pause such a grant only for the full user context.
 
 ## Considered alternatives
 
