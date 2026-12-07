@@ -131,19 +131,19 @@ sequenceDiagram
 
     Agent->>UA: session.new (sessionType: restricted)
     UA-->>Agent: restricted session (no grants or default grants)
-    Agent->>UA: session.requestAccess (observation commands, context, optional reason)
+    Agent->>UA: session.requestAccess (grants with observation commands, optional reason)
     UA->>User: access prompt (optional)
     User-->>UA: decision
-    UA-->>Agent: grant id
+    UA-->>Agent: grant ids
     UA->>User: observation UI (optional)
-    Agent->>UA: observation commands in the granted navigable
+    Agent->>UA: observation commands in the granted navigables
     UA-->>Agent: results
-    Agent->>UA: session.requestAccess (actuation commands, context, optional reason)
+    Agent->>UA: session.requestAccess (grants with actuation commands, optional reason)
     UA->>User: access prompt (optional)
     User-->>UA: decision
-    UA-->>Agent: grant id, or error with denial reason
+    UA-->>Agent: grant ids, or error with denial reason
     UA->>User: actuation UI with pause and stop controls
-    Agent->>UA: actuation commands in the granted navigable
+    Agent->>UA: actuation commands in the granted navigables
     UA-->>Agent: results and allowed events
     User->>UA: pause
     UA->>User: remove actuation UI
@@ -151,7 +151,7 @@ sequenceDiagram
     User->>UA: resume
     UA->>User: restore actuation UI
     UA-->>Agent: session.changed (active grants, same ids)
-    Agent->>UA: session.revokeAccess (actuation grant id)
+    Agent->>UA: session.revokeAccess (actuation grant ids)
     UA->>User: remove actuation UI
     UA-->>Agent: empty result
 ```

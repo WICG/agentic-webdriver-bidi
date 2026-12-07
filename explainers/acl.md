@@ -92,37 +92,47 @@ When a controlled navigable `N` attempts or undergoes an origin change:
 
 ## `session.requestAccess`
 
-The agent sends `session.requestAccess` to request access. Each request contains one set of commands and events, and applies to one navigable or to no navigable.
+The agent sends `session.requestAccess` to request access. One call can request more than one grant. Each requested grant contains one set of commands and events, and applies to one navigable or to no navigable.
 
 Parameters:
 
-- `commands`: the names of the commands that the agent requests.
-- `events`: the names of the events that the agent requests.
-- `context`: an optional top-level traversable. If `context` is `null` or absent, the request contains only commands and events that do not target any navigable.
-- `reason`: an optional text from the agent that explains the request. The user agent may deny a request without a `reason`.
+- `grants`: a list of requested grants. Each item has these fields:
+  - `commands`: the names of the commands that the agent requests.
+  - `events`: the names of the events that the agent requests.
+  - `context`: an optional top-level traversable. If `context` is `null` or absent, the item contains only commands and events that do not target any navigable.
+- `reason`: an optional text from the agent that explains the full request. The user agent may deny a request without a `reason`.
 
 To process `session.requestAccess`, the user agent:
 
-1. Returns an error if the request is invalid. Examples are empty `commands` and `events` lists, a `context` that is not a top-level traversable, navigable commands with `context: null`, and commands without a navigable target with a navigable in `context`.
-2. Returns an error if its origin rules disallow a requested command or event for the current document origin of the navigable. The user agent allows an initial `about:blank` top-level traversable with an opaque origin (such as a tab from `browsingContext.create`) in `context`. The agent can then request commands such as `browsingContext.navigate` before the [navigation target check](#checking-if-the-acl-allows-a-command-or-event) checks the destination origin.
-3. Requests user or user-agent approval for any requested access that the active grants do not contain (using `params.reason` if provided).
-4. Returns an error if the user or the user agent denies any part of the request. The error can contain a reason from the user agent.
-5. Adds a new grant with a new grant id to the session ACL and updates the [actuation UI](actuation-ui.md).
-6. Returns `{ grant }` with the id of the new grant.
+1. Returns an error if the request is invalid. Examples are an empty `grants` list, an item with empty `commands` and `events` lists, a `context` that is not a top-level traversable, navigable commands with `context: null`, and commands without a navigable target with a navigable in `context`.
+2. Returns an error if its origin rules disallow a requested command or event for the current document origin of the navigable of an item. The user agent allows an initial `about:blank` top-level traversable with an opaque origin (such as a tab from `browsingContext.create`) in `context`. The agent can then request commands such as `browsingContext.navigate` before the [navigation target check](#checking-if-the-acl-allows-a-command-or-event) checks the destination origin.
+3. Requests user or user-agent approval for any requested access that the active grants do not contain (using `params.reason` if provided). The user agent can show all items in one prompt.
+4. Returns an error if the user or the user agent denies any item or any part of an item. The error can contain a reason from the user agent.
+5. Adds one new grant with a new grant id to the session ACL for each item, and updates the [actuation UI](actuation-ui.md).
+6. Returns `{ grants }` with the ids of the new grants. The ids are in the same sequence as the items in `params.grants`.
 
 The user agent grants the full request or returns an error. An error does not change the ACL. To get a partial result, the agent sends separate requests (see [#30](https://github.com/WICG/agentic-webdriver-bidi/issues/30) for error codes).
 
-In this example, the agent requests access to read one navigable:
+In this example, the agent requests access to read two navigables:
 
 ```json
 {
   "id": 2,
   "method": "session.requestAccess",
   "params": {
-    "commands": ["browsingContext.getTree", "browsingContext.captureScreenshot"],
-    "events": ["browsingContext.navigationCommitted"],
-    "context": "A1B2C3",
-    "reason": "Read the product page that the user selected."
+    "grants": [
+      {
+        "commands": ["browsingContext.getTree", "browsingContext.captureScreenshot"],
+        "events": ["browsingContext.navigationCommitted"],
+        "context": "A1B2C3"
+      },
+      {
+        "commands": ["browsingContext.getTree", "browsingContext.captureScreenshot"],
+        "events": ["browsingContext.navigationCommitted"],
+        "context": "D4E5F6"
+      }
+    ],
+    "reason": "Compare the two product pages that the user selected."
   }
 }
 ```
@@ -134,7 +144,10 @@ Response:
   "id": 2,
   "type": "success",
   "result": {
-    "grant": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+    "grants": [
+      "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "0b5f3c1e-2d4a-4e8b-9a6f-3c7d1e5b8a20"
+    ]
   }
 }
 ```
@@ -146,19 +159,23 @@ In this example, the agent requests access to a command that does not target a n
   "id": 3,
   "method": "session.requestAccess",
   "params": {
-    "commands": ["browsingContext.create"],
-    "events": [],
-    "context": null,
+    "grants": [
+      {
+        "commands": ["browsingContext.create"],
+        "events": [],
+        "context": null
+      }
+    ],
     "reason": "Open a new tab for the search."
   }
 }
 ```
 
-Each request adds an independent grant. Thus concurrent `session.requestAccess` calls do not overwrite each other. See [#48](https://github.com/WICG/agentic-webdriver-bidi/issues/48) for ordering of concurrent calls.
+Each call adds independent grants. Thus concurrent `session.requestAccess` calls do not overwrite each other. See [#48](https://github.com/WICG/agentic-webdriver-bidi/issues/48) for ordering of concurrent calls.
 
 ## `session.revokeAccess`
 
-The agent sends `session.revokeAccess` to retract access. This design is similar to `session.unsubscribe` with subscription ids.
+The agent sends `session.revokeAccess` to retract access. One call can revoke more than one grant. This design is similar to `session.unsubscribe` with subscription ids.
 
 Parameters:
 
@@ -178,7 +195,10 @@ Other grants do not change. If a different grant contains the same command for t
   "id": 4,
   "method": "session.revokeAccess",
   "params": {
-    "grants": ["7c9e6679-7425-40de-944b-e07fc1f90ae7"]
+    "grants": [
+      "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "0b5f3c1e-2d4a-4e8b-9a6f-3c7d1e5b8a20"
+    ]
   }
 }
 ```
@@ -203,7 +223,7 @@ Keeping origin allowlists and blocklists in the user agent avoids duplicating or
 
 ### Independent grants with ids
 
-Each `session.requestAccess` call adds one grant, and `session.revokeAccess` removes grants by id. This design has these advantages:
+Each `session.requestAccess` call adds one grant for each requested item, and `session.revokeAccess` removes grants by id. This design has these advantages:
 
 - The agent sends only the access that it needs for the next step, not the full ACL.
 - The agent retracts access for one step with one id. It does not calculate a new full ACL.
@@ -229,7 +249,7 @@ A grant applies to one navigable or to no navigable. It does not contain a list 
 - When a navigable closes, the user agent removes its grants. No grant contains the id of a closed navigable.
 - The approval decision is simpler. A request for one navigable cannot fail because of a different navigable.
 
-The cost is one request and one grant id for each navigable. An agent that needs the same access in three tabs sends three requests. The user agent can show concurrent requests in one prompt.
+The cost is one grant id for each navigable. An agent that needs the same access in three tabs requests three grants. The `grants` lists of `session.requestAccess` and `session.revokeAccess` decrease this cost: the agent sends one call, and the user agent can show one prompt.
 
 ## Considered alternatives
 
