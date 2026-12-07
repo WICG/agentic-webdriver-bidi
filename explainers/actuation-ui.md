@@ -12,14 +12,14 @@ User agents are encouraged to show dedicated UI while an agent actuates a naviga
 
 ## ACL as the signal
 
-The [ACL](acl.md) is the signal for this UI. A navigable is an actuated navigable while an active grant lists it and contains at least one actuation command. Thus:
+The [ACL](acl.md) is the signal for this UI. A navigable is an actuated navigable while an active grant for it contains at least one actuation command. Thus:
 
 - The actuation starts when `session.requestAccess` grants an actuation command for the navigable.
-- The actuation ends when no active grant for the navigable contains an actuation command. This occurs when the agent retracts the access with `session.revokeAccess`, or when the user or the user agent revokes it. It also occurs when the navigable closes (see [#37](https://github.com/WICG/agentic-webdriver-bidi/issues/37)) or the session ends.
+- The actuation ends when no active grant for the navigable contains an actuation command. This occurs when the agent retracts the access with `session.revokeAccess`, or when the user or the user agent revokes or suspends it. It also occurs when the navigable closes (see [#37](https://github.com/WICG/agentic-webdriver-bidi/issues/37)) or the session ends.
 
 The actuation continues across navigations in the navigable, and across commands that are not actuation commands. To run an actuation command in that navigable, the user agent's origin rules must also allow the command on the target document origin. The agent can request access to more than one navigable at the same time. Each of these navigables is an actuated navigable.
 
-Actuation commands always target a navigable, so they are not valid in a grant with `contexts: null`. A navigable is an actuated navigable only while an active grant lists it and contains at least one actuation command. Thus the user agent always knows which navigables the agent can actuate.
+Actuation commands always target a navigable, so they are not valid in a grant with `context: null`. A navigable is an actuated navigable only while an active grant for it contains at least one actuation command. Thus the user agent always knows which navigables the agent can actuate.
 
 ## Actuation commands
 
@@ -36,7 +36,7 @@ The actuation commands include:
 
 `script.callFunction` and `script.evaluate` are actuation commands because script can click elements and change the page. See [#33](https://github.com/WICG/agentic-webdriver-bidi/issues/33) for read-only script evaluation.
 
-An agent that only observes a navigable does not cause actuation UI. The user agent may show separate observation UI. For example, a grant with only `browsingContext.captureScreenshot` does not make its navigables actuated navigables (see [U5](use-cases.md#u5-the-agent-reads-one-tab-and-acts-in-a-different-tab)).
+An agent that only observes a navigable does not cause actuation UI. The user agent may show separate observation UI. For example, a grant with only `browsingContext.captureScreenshot` does not make its navigable an actuated navigable (see [U5](use-cases.md#u5-the-agent-reads-one-tab-and-acts-in-a-different-tab)).
 
 ## User controls and retraction
 

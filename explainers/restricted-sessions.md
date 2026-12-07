@@ -19,10 +19,11 @@ Related documents:
 - **User agent**: the browser.
 - **Agent**: the WebDriver BiDi client controlled by an AI system.
 - **Restricted session**: a WebDriver BiDi session with `sessionType: "restricted"`. The user agent allows only the operations in the ACL of the session.
-- **Access control list (ACL)**: the list of the active access grants of a restricted session. It defines the allowed commands and events.
-- **Access grant**: one set of commands and events that the agent can use in the listed navigables, or without a navigable target. Grants requested by the agent have an id; grants added by the user or the user agent have `grant: null`.
+- **Access control list (ACL)**: the list of the access grants of a restricted session. The active grants define the allowed commands and events.
+- **Access grant**: one set of commands and events that the agent can use in one navigable, or without a navigable target. Grants requested by the agent have an id; grants added by the user or the user agent have `grant: null`. A grant is immutable.
+- **Active grant** and **suspended grant**: the user agent can suspend a grant and resume it later. A suspended grant gives no access. A grant that is not suspended is active.
 - **Actuation command**: a command that changes the state of a navigable or acts for the user, for example a click, a key press, or a navigation. See [actuation UI](actuation-ui.md).
-- **Actuated navigable**: a navigable that an active grant lists, where the grant contains at least one actuation command.
+- **Actuated navigable**: a navigable with an active grant that contains at least one actuation command.
 
 ## `session.new`
 
@@ -68,14 +69,14 @@ Response:
 The user agent sends this event when the user or the user agent changes the session access. For example:
 
 - The user revokes access to a navigable or origin ([U3](use-cases.md#u3-the-user-revokes-access-during-the-task)).
-- The user temporarily revokes access to take over manually ([U2](use-cases.md#u2-the-user-interrupts-the-agent-and-changes-the-page)).
-- The user agent revokes access to a navigable after it transitions to a disallowed origin ([U9](use-cases.md#u9-the-user-completes-part-of-a-task-manually-instead-of-granting-access); see [Origin changes on a controlled navigable](acl.md#origin-changes-on-a-controlled-navigable)).
+- The user pauses the agent to take over manually, and the user agent suspends the grants. Later the user resumes the agent, and the user agent resumes the grants ([U2](use-cases.md#u2-the-user-interrupts-the-agent-and-changes-the-page)).
+- The user agent suspends the grants of a navigable after it transitions to a disallowed origin ([U9](use-cases.md#u9-the-user-completes-part-of-a-task-manually-instead-of-granting-access); see [Origin changes on a controlled navigable](acl.md#origin-changes-on-a-controlled-navigable)).
 - The user adds a specific tab to the session ([U7](use-cases.md#u7-the-user-adds-a-specific-tab-to-the-agent-session)).
 - The user agent adds user-agent-default grants to a new session.
 
 The event has two fields:
 
-- `grants`: the updated ACL, which is the full list of active [access grant](acl.md#the-access-control-list) objects (grants added by the user or the user agent have `grant: null`).
+- `grants`: the updated ACL, which is the full list of [access grant](acl.md#the-access-control-list) objects, active and suspended (grants added by the user or the user agent have `grant: null`).
 - `reason`: an optional text from the user agent that explains the change (for example, the user took over control, the page navigated to a disallowed origin, or the user granted access to another navigable).
 
 When access changes, the connection stays open. Commands that the updated ACL no longer allows fail (see [#30](https://github.com/WICG/agentic-webdriver-bidi/issues/30) for error codes).
@@ -97,6 +98,27 @@ In this example, the user revokes access to navigable `A1B2C3`:
 }
 ```
 
+In this example, the user pauses the agent, and the user agent suspends a grant. The grant id does not change:
+
+```json
+{
+  "type": "event",
+  "method": "session.changed",
+  "params": {
+    "reason": "The user paused the agent.",
+    "grants": [
+      {
+        "grant": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "commands": ["browsingContext.getTree", "browsingContext.captureScreenshot"],
+        "events": ["browsingContext.navigationCommitted"],
+        "context": "A1B2C3",
+        "suspended": true
+      }
+    ]
+  }
+}
+```
+
 ## Example: a full session
 
 This sequence shows the expected access control flow for one task.
@@ -109,27 +131,27 @@ sequenceDiagram
 
     Agent->>UA: session.new (sessionType: restricted)
     UA-->>Agent: restricted session (no grants or default grants)
-    Agent->>UA: session.requestAccess (observation commands, contexts, optional reason)
+    Agent->>UA: session.requestAccess (observation commands, context, optional reason)
     UA->>User: access prompt (optional)
     User-->>UA: decision
     UA-->>Agent: grant id
     UA->>User: observation UI (optional)
-    Agent->>UA: observation commands in the granted navigables
+    Agent->>UA: observation commands in the granted navigable
     UA-->>Agent: results
-    Agent->>UA: session.requestAccess (actuation commands, contexts, optional reason)
+    Agent->>UA: session.requestAccess (actuation commands, context, optional reason)
     UA->>User: access prompt (optional)
     User-->>UA: decision
     UA-->>Agent: grant id, or error with denial reason
-    UA->>User: actuation UI with revoke-access (pause) and stop controls
-    Agent->>UA: actuation commands in the granted navigables
+    UA->>User: actuation UI with pause and stop controls
+    Agent->>UA: actuation commands in the granted navigable
     UA-->>Agent: results and allowed events
-    User->>UA: revoke access (pause)
+    User->>UA: pause
     UA->>User: remove actuation UI
-    UA-->>Agent: session.changed (updated grants, optional reason)
-    User->>UA: restore access (resume)
+    UA-->>Agent: session.changed (suspended grants, optional reason)
+    User->>UA: resume
     UA->>User: restore actuation UI
-    UA-->>Agent: session.changed (updated grants)
-    Agent->>UA: session.revokeAccess (actuation grant id from session.changed)
+    UA-->>Agent: session.changed (active grants, same ids)
+    Agent->>UA: session.revokeAccess (actuation grant id)
     UA->>User: remove actuation UI
     UA-->>Agent: empty result
 ```
@@ -139,14 +161,14 @@ sequenceDiagram
 | Use case | Mechanism |
 | :--- | :--- |
 | [U1. Only needed access](use-cases.md#u1-the-agent-uses-only-the-access-that-the-task-needs) | A restricted session starts with no access beyond user-agent defaults. The agent requests access to navigables via `session.requestAccess` with a `reason` and retracts it via `session.revokeAccess` after the task. The user agent enforces both the grants and its origin rules. |
-| [U2. User interrupts and changes the page](use-cases.md#u2-the-user-interrupts-the-agent-and-changes-the-page) | The user revokes access to the tab (or terminates the session per [U6](use-cases.md#u6-the-user-terminates-the-agent-session-with-one-action)); the user agent sends `session.changed` with the updated `grants` and an optional `reason`, and blocks commands. When the user restores access, the user agent sends `session.changed`. See [#35](https://github.com/WICG/agentic-webdriver-bidi/issues/35) for pause/resume. |
-| [U3. User revokes access during the task](use-cases.md#u3-the-user-revokes-access-during-the-task) | The user revokes a tab or origin; the user agent removes the affected navigable from the grants and sends `session.changed` with the updated `grants` and a `reason` while keeping the connection open. |
+| [U2. User interrupts and changes the page](use-cases.md#u2-the-user-interrupts-the-agent-and-changes-the-page) | The user pauses the agent in the tab (or terminates the session per [U6](use-cases.md#u6-the-user-terminates-the-agent-session-with-one-action)); the user agent suspends the grants for the tab, sends `session.changed` with the updated `grants` and an optional `reason`, and blocks commands. When the user resumes the agent, the user agent resumes the grants with the same ids and sends `session.changed`. See [#35](https://github.com/WICG/agentic-webdriver-bidi/issues/35) for pause/resume. |
+| [U3. User revokes access during the task](use-cases.md#u3-the-user-revokes-access-during-the-task) | The user revokes a tab or origin; the user agent removes the grants for the affected navigable and sends `session.changed` with the updated `grants` and a `reason` while keeping the connection open. |
 | [U4. Task needs more access](use-cases.md#u4-the-task-needs-more-access-than-the-agent-has) | For a new tab ([U4.1](use-cases.md#u41-the-task-needs-access-to-a-new-tab-on-an-allowed-site)), the agent gets the new tab's navigable ID (via extension APIs, or via a future top-level tab overview command/event or action feedback in [#5](https://github.com/WICG/agentic-webdriver-bidi/issues/5)). It then requests access to the new tab via `session.requestAccess` with a `reason`. For a new origin in the same tab ([U4.2](use-cases.md#u42-the-task-needs-access-to-a-new-site-in-the-same-tab)), the user agent checks its origin rules on navigation, prompts if needed, and reports denials via command errors or `session.changed` with a `reason`. |
-| [U5. Read one tab, act in another](use-cases.md#u5-the-agent-reads-one-tab-and-acts-in-a-different-tab) | Separate grants allow observation commands for the read-only tab and actuation commands for the target tab, subject to the user agent's per-origin rules. The user agent shows actuation UI only for navigables in a grant that contains an actuation command. |
+| [U5. Read one tab, act in another](use-cases.md#u5-the-agent-reads-one-tab-and-acts-in-a-different-tab) | Separate grants allow observation commands for the read-only tab and actuation commands for the target tab, subject to the user agent's per-origin rules. The user agent shows actuation UI only for navigables with an active grant that contains an actuation command. |
 | [U6. User terminates the session with one action](use-cases.md#u6-the-user-terminates-the-agent-session-with-one-action) | The stop control terminates the session immediately and revokes all access, including inflight requests whenever possible. A new session starts with no access beyond user-agent defaults. |
 | [U7. User adds a specific tab to the session](use-cases.md#u7-the-user-adds-a-specific-tab-to-the-agent-session) | The user grants access to a tab in the user agent UI. The user agent adds a grant for the tab and sends `session.changed` with the updated `grants`. |
 | [U8. User confirms form submission](use-cases.md#u8-the-user-confirms-the-submission-of-a-form-that-the-agent-filled-out) | The grants and user-agent origin rules scope input access to the form's tab and origin. The agent requests user confirmation in its UI before sending the submit input command. |
-| [U9. User completes part of a task manually](use-cases.md#u9-the-user-completes-part-of-a-task-manually-instead-of-granting-access) | When the tab redirects to disallowed `pay.example`, the user agent removes the tab from the grants and sends `session.changed` with the updated `grants` and a `reason`. After manual payment returns to `shop.example`, the user restores tab access and the user agent sends `session.changed`. See [#35](https://github.com/WICG/agentic-webdriver-bidi/issues/35) for pause/resume. |
+| [U9. User completes part of a task manually](use-cases.md#u9-the-user-completes-part-of-a-task-manually-instead-of-granting-access) | When the tab redirects to disallowed `pay.example`, the user agent suspends the grants for the tab and sends `session.changed` with the updated `grants` and a `reason`. After manual payment returns to `shop.example`, the user resumes the agent. The user agent resumes the grants with the same ids and sends `session.changed`. See [#35](https://github.com/WICG/agentic-webdriver-bidi/issues/35) for pause/resume. |
 
 ## Detailed design discussion
 
@@ -180,10 +202,10 @@ See [Security model](security-model.md) for the full set of principles and requi
 - **Least privilege.** A restricted session starts with no access beyond user-agent defaults. A navigable command or event succeeds only if an active grant and the user agent's origin rules both allow it. Standard WebDriver BiDi gives full access to the browser.
 - **No bypass via `session.new`.** User agents must not rely solely on the client requesting `sessionType: "restricted"` in `session.new`, because a client could omit it to obtain a standard (unrestricted) session. Agent-facing transports and endpoints should allow only restricted sessions (see [`session.new`](#sessionnew) and the [extension transport](extension-transport.md#browserdriverconnect)).
 - **Enforcement in the user agent.** The user agent enforces the ACL and origin rules. The agent and its client library are not trusted to do this.
-- **Origin and navigable gating.** The user agent blocks observations, actuations, tab takeovers, and navigations (including redirects) for origins disallowed by its origin rules, including cross-origin iframes. It also blocks access to navigables that no grant lists.
+- **Origin and navigable gating.** The user agent blocks observations, actuations, tab takeovers, and navigations (including redirects) for origins disallowed by its origin rules, including cross-origin iframes. It also blocks access to navigables without an active grant.
 - **Shared data boundary across controlled tabs.** All controlled tabs share the agent context window. Therefore, the grants limit which commands and events the agent can run in each tab, rather than isolating data between controlled tabs.
 - **User control.** The user can revoke access or terminate the session at any time. The effect is immediate.
-- **Visible actuation.** The agent can actuate a navigable only if an active grant lists the navigable and contains actuation commands, and the user agent's origin rules allow them. Thus the user agent knows all navigables that the agent can actuate, and can show this to the user. If an agent keeps its access longer than necessary, the user agent shows the actuation UI for longer, not shorter.
+- **Visible actuation.** The agent can actuate a navigable only if an active grant for the navigable contains actuation commands, and the user agent's origin rules allow them. Thus the user agent knows all navigables that the agent can actuate, and can show this to the user. If an agent keeps its access longer than necessary, the user agent shows the actuation UI for longer, not shorter.
 - **Limits.** Protocol access control does not prevent all unwanted actions. An agent with access to a click command can do a destructive action on an allowed origin.
 - **Sub-task isolation.** The user agent cannot distinguish an agent harness from the model, and one session cannot control another session's ACL, so limiting sub-tasks (for example, a planner versus sub-agents) is the client's responsibility.
 - **Reason text from the agent.** The `reason` in `session.requestAccess` comes from the agent and is not trusted. The user agent must not show it as a statement of fact.

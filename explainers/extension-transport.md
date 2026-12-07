@@ -64,7 +64,7 @@ Extension APIs identify a tab with a tab id. WebDriver BiDi identifies a navigab
 browser.driver.getNavigableId(tabId: number): Promise<string>;
 ```
 
-The extension can use the navigable id in commands, and in the `contexts` list of `session.requestAccess`.
+The extension can use the navigable id in commands, and in the `context` parameter of `session.requestAccess`.
 
 ## `browser.driver.getTabId(navigableId)`
 
@@ -115,7 +115,7 @@ browser.action.onClicked.addListener(async (tab) => {
     params: {
       commands: ["browsingContext.captureScreenshot"],
       events: [],
-      contexts: [navigableId],
+      context: navigableId,
       reason: "Read the tab that the user selected."
     }
   });
