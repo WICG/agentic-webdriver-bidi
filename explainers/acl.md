@@ -38,7 +38,7 @@ The `commands` and `events` lists can contain only the commands and events in [C
 
 A grant is active or suspended. A grant is active if `suspended` is `false`. A suspended grant gives no access. The access of the session is the union of all active grants. Two grants can be for the same navigable. A command or event is allowed in that navigable if at least one of the active grants contains it.
 
-The agent adds a grant with [`session.requestAccess`](#sessionrequestaccess) and removes its own grants with [`session.revokeAccess`](#sessionrevokeaccess). The user or the user agent can also add a grant or remove a grant. User-agent-default access is also a set of grants.
+The agent adds grants with [`session.requestAccess`](#sessionrequestaccess) and removes its own grants with [`session.revokeAccess`](#sessionrevokeaccess). The user or the user agent can also add a grant or remove a grant. User-agent-default access is also a set of grants.
 
 A grant is immutable. Its id, `commands`, `events`, and `context` do not change after the user agent adds the grant. Only the `suspended` state changes:
 
