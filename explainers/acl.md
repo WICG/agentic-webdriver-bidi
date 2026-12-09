@@ -79,7 +79,7 @@ The ACL does not control these commands and events. They are always available in
 
 `browsingContext.getTree` without `root` gives the agent an overview of the open tabs. The agent can send it only if an active grant with `context: null` contains `browsingContext.getTree`.
 
-With this grant, the result contains each top-level traversable that the origin rules of the user agent allow. This includes the top-level traversables without a grant. For a top-level traversable without a grant that contains `browsingContext.getTree`, the result contains no child navigables. This is the same result as `maxDepth: 0`.
+With this grant, the result contains each top-level traversable that the origin rules of the user agent allow. This includes the top-level traversables without a dedicated context-scoped grant. The user or the user agent can select the tabs that are visible in the overview. For a top-level traversable without a grant that contains `browsingContext.getTree`, the result contains no child navigables. This is the same result as `maxDepth: 0`.
 
 The overview discloses data about tabs that the agent cannot access, for example the URL of each tab. Thus the agent must request this grant, and the user or the user agent must approve it. The grant does not allow any other command in these tabs. To read a tab or to act in it, the agent requests a grant for that navigable.
 
