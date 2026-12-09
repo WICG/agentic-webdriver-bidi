@@ -21,8 +21,13 @@ The ACL is the list of the access grants of the session. Each access grant has t
 
 The value of `context` selects the scope of the grant:
 
-- A grant with `context: null` contains only commands and events that do not target any navigable, such as `browsingContext.create`. Commands and events that target a navigable are not valid in this grant. It never grants access to any navigable.
+- A grant with `context: null` contains only commands and events that do not target any navigable, such as `browsingContext.create`. Commands and events that target a navigable are not valid in this grant. It never allows a command or event in a navigable.
 - A grant with a navigable id in `context` allows its commands and events in that one navigable. This grant is a grant for the navigable. Commands and events that do not target a navigable are not valid in this grant.
+
+`browsingContext.getTree` is valid in both types of grant:
+
+- In a grant with `context: null`, it allows the command without `root`. The result is an overview of the top-level traversables (tabs) of the user.
+- In a grant for a navigable, it allows the command with `root` in that navigable. It also adds the child navigables of that navigable to the result of the command without `root`.
 
 The `commands` and `events` lists can contain only the commands and events in [Commands and events in a restricted session](commands-and-events.md#commands-and-events-in-a-restricted-session).
 
@@ -53,7 +58,7 @@ A grant is immutable. Its id, `source`, `reason`, `commands`, `events`, and `con
 
 The user agent removes a grant when its navigable closes (see [#37](https://github.com/WICG/agentic-webdriver-bidi/issues/37)). After each change to the ACL, the user agent sends [`session.changed`](restricted-sessions.md#sessionchanged) with all grants, active and suspended. If a new session has default grants, the user agent sends `session.changed` with these grants.
 
-Access control is a property of the session. Read operations, such as `browsingContext.getTree`, return only the navigables for which an active grant in the session allows the operation. They do not return a navigable without a grant or a navigable with only suspended grants. The suspended grants indicate that the navigable remains part of the session (for example, when paused by the user in [U2](use-cases.md#u2-the-user-interrupts-the-agent-and-changes-the-page)).
+Access control is a property of the session. Read operations return data only from the navigables for which an active grant in the session allows the operation. They return no data from a navigable without a grant or from a navigable with only suspended grants. The only exception is the [tab overview](#the-tab-overview) of `browsingContext.getTree` without `root`. The suspended grants indicate that the navigable remains part of the session (for example, when paused by the user in [U2](use-cases.md#u2-the-user-interrupts-the-agent-and-changes-the-page)).
 Requesting access to a navigable (with a given set of commands) implicitly requests access to the origin that is hosted in that navigable at the time of the request (with the same set of commands). ACL requests do not implicitly request access to any other origins.
 
 The ACL does not list origins. The user agent enforces origin restrictions locally according to the [security model](security-model.md) and suspends or resumes the affected grants when origin eligibility changes (see [#49](https://github.com/WICG/agentic-webdriver-bidi/issues/49) on site-level scoping and opaque origins).
@@ -69,16 +74,23 @@ The ACL does not control these commands and events. They are always available in
 - `session.requestAccess`
 - `session.revokeAccess`
 - `session.changed`
-- `browsingContext.getTree` without `root` (returned navigables are still filtered by the grants and origin rules)
 
-The agent sends `browsingContext.getTree` without `root` to find the tabs that it can read. An example is an existing tab that the user shares ([U7](use-cases.md#u7-the-user-adds-a-specific-tab-to-the-agent-session)). The command does not fail because of the ACL. The result contains only the navigables for which an active grant contains `browsingContext.getTree`. All other tabs of the user are absent from the result. If no such grant exists, the result is an empty list.
+### The tab overview
+
+`browsingContext.getTree` without `root` gives the agent an overview of the open tabs. The agent can send it only if an active grant with `context: null` contains `browsingContext.getTree`.
+
+With this grant, the result contains each top-level traversable that the origin rules of the user agent allow. This includes the top-level traversables without a grant. For a top-level traversable without a grant that contains `browsingContext.getTree`, the result contains no child navigables. This is the same result as `maxDepth: 0`.
+
+The overview discloses data about tabs that the agent cannot access, for example the URL of each tab. Thus the agent must request this grant, and the user or the user agent must approve it. The grant does not allow any other command in these tabs. To read a tab or to act in it, the agent requests a grant for that navigable.
+
+The agent uses the overview to find an existing tab, for example a tab that the user wants to share ([U7](use-cases.md#u7-the-user-adds-a-specific-tab-to-the-agent-session)), or a new tab that a page opened ([U4.1](use-cases.md#u41-the-task-needs-access-to-a-new-tab-on-an-allowed-site)). An agent that only uses the navigables that it creates does not need this grant. `browsingContext.create` returns the id of the new navigable.
 
 ## Checking if the ACL allows a command or event
 
 When the agent sends a command or the user agent prepares an event, the user agent checks the session ACL and its origin rules (see [#30](https://github.com/WICG/agentic-webdriver-bidi/issues/30) for error codes, [#8](https://github.com/WICG/agentic-webdriver-bidi/issues/8) for pausing instead of aborting, and [#35](https://github.com/WICG/agentic-webdriver-bidi/issues/35) for pause/resume):
 
 1. **Always-available session operations.** If the operation is `session.status`, `session.end`, `session.subscribe`, `session.unsubscribe`, `session.requestAccess`, `session.revokeAccess`, or `session.changed`, allow it.
-2. **`browsingContext.getTree` without `root`.** Return only navigables `N` where an active grant for `N` contains `browsingContext.getTree` in `commands`, and the user agent allows it for `N`'s document origin. To discover tabs without a grant without extension APIs, the agent needs a dedicated tab-overview command and event or action feedback ([#5](https://github.com/WICG/agentic-webdriver-bidi/issues/5)).
+2. **`browsingContext.getTree` without `root`.** Allow the command only if an active grant with `context: null` contains `browsingContext.getTree` in `commands`. Return each top-level traversable `T` whose document origin the user agent allows for the [tab overview](#the-tab-overview). Return the child navigables of `T` only if an active grant for `T` contains `browsingContext.getTree` in `commands`, and the user agent allows it for the document origin of each child. An event for new tabs or action feedback is a separate topic ([#5](https://github.com/WICG/agentic-webdriver-bidi/issues/5)).
 3. **Operations without a navigable target.** If the command or event does not target any navigable (such as `browsingContext.create`), allow it only if an active grant with `context: null` contains it.
 4. **Navigable and origin check.** For a command targeting navigable `N` with document origin `O`, or an event from `(N, O)`:
    - Let `T` be the top-level traversable of `N`.
@@ -110,7 +122,7 @@ Parameters:
 
 To process `session.requestAccess`, the user agent:
 
-1. Returns an error if the request is invalid. Examples are an empty `grants` list, an item with empty `commands` and `events` lists, a `context` that is not a top-level traversable, navigable commands with `context: null`, and commands without a navigable target with a navigable in `context`.
+1. Returns an error if the request is invalid. Examples are an empty `grants` list, an item with empty `commands` and `events` lists, a `context` that is not a top-level traversable, navigable commands other than `browsingContext.getTree` with `context: null`, and commands without a navigable target with a navigable in `context`.
 2. Returns an error if its origin rules disallow a requested command or event for the current document origin of the navigable of an item. The user agent allows an initial `about:blank` top-level traversable with an opaque origin (such as a tab from `browsingContext.create`) in `context`. The agent can then request commands such as `browsingContext.navigate` before the [navigation target check](#checking-if-the-acl-allows-a-command-or-event) checks the destination origin.
 3. Requests user or user-agent approval for any requested access that the active grants do not contain (using `params.reason` if provided). The user agent can show all items in one prompt.
 4. Returns an error if the user or the user agent denies any item or any part of an item. The error can contain a reason from the user agent.
@@ -229,11 +241,20 @@ A subscription selects the events that the agent wants. A grant selects the even
 
 The [security model](security-model.md) requires restrictions by both top-level traversable and security origin:
 
-- A grant with `context: null` holds only commands and events that do not target any navigable (such as `browsingContext.create`). It never grants access to any navigable.
+- A grant with `context: null` holds only commands and events that do not target any navigable (such as `browsingContext.create` or `browsingContext.getTree` without `root`). It never allows a command or event in a navigable. With `browsingContext.getTree`, it shows the [tab overview](#the-tab-overview).
 - A grant with a navigable in `context` scopes access to one tab. It blocks access to other user tabs ([U1](use-cases.md#u1-the-agent-uses-only-the-access-that-the-task-needs), [U7](use-cases.md#u7-the-user-adds-a-specific-tab-to-the-agent-session)). The user can revoke one tab without affecting another ([U3](use-cases.md#u3-the-user-revokes-access-during-the-task)). Different grants support different access levels per tab ([U5](use-cases.md#u5-the-agent-reads-one-tab-and-acts-in-a-different-tab)), and the grants signal which tabs need [actuation UI](actuation-ui.md).
 - The user agent enforces origin rules locally. It communicates origin denials through the error of `session.requestAccess`. It communicates revocations by suspending or removing grants and sending `session.changed` with a `reason`.
 
 Keeping origin allowlists and blocklists in the user agent avoids duplicating origin policies in the protocol, avoids disclosing origin lists to the agent, and keeps the ACL format simple. All controlled tabs still share the agent context window, so navigable-scoped grants limit operations per tab rather than isolating data between controlled tabs.
+
+### The tab overview needs a grant
+
+A useful overview must contain tabs without a grant. This data can be private, for example the titles or URLs of the open tabs. Thus the overview needs a grant with `context: null`. This design has these advantages:
+
+- The user or the user agent approves the overview before the agent gets it. The request can contain a `reason`.
+- A session without this grant gets no data about the other tabs of the user.
+- An agent that starts with `browsingContext.create` does not need the overview. It gets the navigable id from the result.
+- The agent does not need a new command to find tabs. It uses an existing WebDriver BiDi command.
 
 ### Independent grants with ids
 

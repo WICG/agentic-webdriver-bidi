@@ -24,7 +24,7 @@ Commands and events that observe navigables:
 
 | Name | Type | Status | Description |
 | :--- | :--- | :--- | :--- |
-| `browsingContext.getTree` | Command | Existing | Always available without `root`. Returns the tree of navigables that the access grants and the user agent's origin rules allow. Omits disallowed navigables and origins. |
+| `browsingContext.getTree` | Command | Existing | Without `root`, the command needs a grant with `context: null` and returns the [tab overview](acl.md#the-tab-overview): the top-level traversables that the user agent's origin rules allow. With `root`, it needs a grant for the navigable and returns the tree of that navigable. Omits disallowed navigables and origins. |
 | `browsingContext.captureScreenshot` | Command | Existing | Returns a screenshot of a navigable. The user agent redacts cross-origin content that its origin rules disallow. |
 | `browsingContext.locateNodes` | Command | Existing, extended | Finds DOM elements by locator. The extension adds a locator for an `x`, `y` position and return sharedIds. |
 | `log.entryAdded` | Event | Existing | Contains a console message or uncaught JavaScript error from a navigable, if allowed by the user agent. |
