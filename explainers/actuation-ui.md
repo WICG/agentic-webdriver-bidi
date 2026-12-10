@@ -12,14 +12,15 @@ User agents are encouraged to show dedicated UI while an agent actuates a naviga
 
 ## ACL as the signal
 
-The [ACL](acl.md) is the signal for this UI. A navigable is an actuated navigable while its `perNavigable` entry in the effective ACL contains at least one actuation command. Thus:
+The [ACL](acl.md) is the signal for this UI. The user agent controls the UI. A navigable is an actuated navigable while an active grant for it contains at least one actuation command. The `source` of the grant can be the agent, the user, or the user agent. Thus:
 
-- The actuation starts when `session.setAcl` grants an actuation command for the navigable.
-- The actuation ends when the effective ACL no longer contains an actuation command for the navigable. This occurs when the agent retracts the access with `session.setAcl`, or when the user or the user agent revokes it. It also occurs when the navigable closes (see [#37](https://github.com/WICG/agentic-webdriver-bidi/issues/37)) or the session ends.
+- The actuation starts when the user agent adds an active grant that contains an actuation command for the navigable. This occurs when `session.requestAccess` succeeds, or when the user or the user agent adds such a grant.
+- The actuation ends when no active grant for the navigable contains an actuation command. This occurs when the agent retracts the access with `session.revokeAccess`, or when the user or the user agent revokes or suspends it. It also occurs when the navigable closes (see [#37](https://github.com/WICG/agentic-webdriver-bidi/issues/37)) or the session ends.
+- The actuation continues after the agent revokes its grants if an active grant with source `"user"` or `"userAgent"` contains an actuation command for the navigable. The user agent can then continue to show the actuation UI.
 
 The actuation continues across navigations in the navigable, and across commands that are not actuation commands. To run an actuation command in that navigable, the user agent's origin rules must also allow the command on the target document origin. The agent can request access to more than one navigable at the same time. Each of these navigables is an actuated navigable.
 
-Actuation commands always target a navigable, so they are not valid in `global`. A navigable is an actuated navigable only while its `perNavigable` entry in the effective ACL contains at least one actuation command. Thus the user agent always knows which navigables the agent can actuate.
+Actuation commands always target a navigable, so they are not valid in a grant with `context: null`. A navigable is an actuated navigable only while an active grant for it contains at least one actuation command. Thus the user agent always knows which navigables the agent can actuate.
 
 ## Actuation commands
 
@@ -36,13 +37,13 @@ The actuation commands include:
 
 `script.callFunction` and `script.evaluate` are actuation commands because script can click elements and change the page. See [#33](https://github.com/WICG/agentic-webdriver-bidi/issues/33) for read-only script evaluation.
 
-An agent that only observes a navigable does not cause actuation UI. The user agent may show separate observation UI. For example, a `perNavigable` entry with only `browsingContext.captureScreenshot` does not make the navigable an actuated navigable (see [U5](use-cases.md#u5-the-agent-reads-one-tab-and-acts-in-a-different-tab)).
+An agent that only observes a navigable does not cause actuation UI. The user agent may show separate observation UI. For example, a grant with only `browsingContext.captureScreenshot` does not make its navigable an actuated navigable (see [U5](use-cases.md#u5-the-agent-reads-one-tab-and-acts-in-a-different-tab)).
 
 ## User controls and retraction
 
 When the user revokes access to a navigable, the user agent updates the ACL and sends [`session.changed`](restricted-sessions.md#sessionchanged) (see [#35](https://github.com/WICG/agentic-webdriver-bidi/issues/35) for pause/resume). When the user activates the stop control, the user agent terminates the session immediately and revokes all access, including inflight requests whenever possible.
 
-The agent must retract the actuation commands for a navigable when it completes the actuation. Otherwise the user agent continues to show the actuation UI. The protocol cannot enforce this. The user agent can revoke access at any time, for example after a period of inactivity (see [#34](https://github.com/WICG/agentic-webdriver-bidi/issues/34)), and send `session.changed`.
+The agent must revoke the grants that contain actuation commands for a navigable when it completes the actuation. Otherwise the user agent continues to show the actuation UI. The protocol cannot enforce this. The agent cannot revoke grants with source `"user"` or `"userAgent"`. If such a grant contains an actuation command, the user agent decides how long it shows the actuation UI. The user agent can revoke access at any time, for example after a period of inactivity (see [#34](https://github.com/WICG/agentic-webdriver-bidi/issues/34)), and send `session.changed`.
 
 ## Detailed design discussion
 
@@ -50,8 +51,10 @@ The agent must retract the actuation commands for a navigable when it completes 
 
 The user agent must know when to show actuation UI. If the user agent finds this out from the commands that it receives, the UI is not reliable. For example, it can show the UI after an `input.performActions` command and remove it after a timeout. Then the UI shows after the first action, not before it. The UI can also flicker between two actions of one task.
 
-The per-navigable ACL does not have these problems. The agent requests actuation commands for a navigable before the first action, and retracts them when the task is complete. The actuation continues across more than one `session.setAcl` call, and across commands that are not actuation commands. Thus the user agent can show the UI before the first action and keep it until the agent retracts the access.
+Navigable-scoped grants do not have these problems. The agent requests actuation commands for a navigable before the first action, and revokes the grant when the task is complete. The actuation continues across more than one `session.requestAccess` call, and across commands that are not actuation commands. Thus the user agent can show the UI before the first action and keep it until no active grant contains an actuation command for the navigable.
 
-This design does not add commands to the protocol. The ACL already contains the necessary information.
+This design does not add commands for the actuation UI to the protocol. The ACL already contains the necessary information.
 
-The cost is that the actuation UI depends on the agent: the agent must retract the actuation commands after use. The protocol cannot enforce this, but the user agent can revoke access at any time.
+The actuation UI depends on the user agent. The user agent shows the UI while an active grant from any source contains an actuation command for the navigable. Thus the user agent can show the UI when only grants with source `"user"` or `"userAgent"` allow actuation.
+
+The cost is that the agent must revoke its actuation grants after use. Otherwise the user agent shows the UI longer than necessary. The protocol cannot enforce this, but the user agent can revoke access at any time.

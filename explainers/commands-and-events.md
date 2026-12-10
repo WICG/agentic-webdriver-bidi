@@ -3,9 +3,9 @@
 > [!NOTE]
 > This document is a part of the [Agentic extensions for WebDriver BiDi](../README.md#introduction) proposal. The proposal is in incubation. All names and data shapes can change.
 
-A restricted session supports only the commands and events in this document (see [#27](https://github.com/WICG/agentic-webdriver-bidi/issues/27) on the allowed set and discovery). The user agent rejects all other commands. The `commands` and `events` lists of an ACL can contain only the navigable commands and events below; session commands and events are always available and not controlled by the ACL.
+A restricted session supports only the commands and events in this document (see [#27](https://github.com/WICG/agentic-webdriver-bidi/issues/27) on the allowed set and discovery). The user agent rejects all other commands. The `commands` and `events` lists of an access grant can contain only the navigable commands and events below; session commands and events are always available and not controlled by the ACL.
 
-Most of these commands and events are existing WebDriver BiDi commands and events. This proposal adds `session.setAcl` and `session.changed`. It also extends some existing commands, as the tables show.
+Most of these commands and events are existing WebDriver BiDi commands and events. This proposal adds `session.requestAccess`, `session.revokeAccess`, and `session.changed`. It also extends some existing commands, as the tables show.
 
 Session commands and events:
 
@@ -16,14 +16,15 @@ Session commands and events:
 | `session.end` | Command | Existing | Ends the current session. |
 | `session.subscribe` | Command | Existing | Subscribes to any events. The user agent emits only events allowed by the ACL. |
 | `session.unsubscribe` | Command | Existing | Unsubscribes from events. |
-| [`session.setAcl`](acl.md#sessionsetacl) | Command | New | Requests or retracts access. The parameters are `acl` and an optional `reason`. The result contains the granted and denied access. |
-| [`session.changed`](restricted-sessions.md#sessionchanged) | Event | New | Tells the agent that the user or the user agent changed the session access. The fields include `acl` and an optional `reason` explaining the change (for example, the user took over control, the page navigated to a disallowed origin, or the user granted access to another navigable). |
+| [`session.requestAccess`](acl.md#sessionrequestaccess) | Command | New | Requests access. The parameters are `grants`, a list of items with `commands`, `events`, and optional `context`, and an optional `reason`. The result contains the ids of the new access grants. If the request is denied, the command returns an error. |
+| [`session.revokeAccess`](acl.md#sessionrevokeaccess) | Command | New | Retracts access. The parameter is `grants`, a list of grant ids. |
+| [`session.changed`](restricted-sessions.md#sessionchanged) | Event | New | Tells the agent that the user or the user agent changed the session access. The fields include `grants` and an optional `reason` explaining the change (for example, the user took over control, the page navigated to a disallowed origin, or the user granted access to another navigable). No subscription is necessary. |
 
 Commands and events that observe navigables:
 
 | Name | Type | Status | Description |
 | :--- | :--- | :--- | :--- |
-| `browsingContext.getTree` | Command | Existing | Always available without `root`. Returns the tree of navigables that `perNavigable` and the user agent's origin rules allow. Omits disallowed navigables and origins. |
+| `browsingContext.getTree` | Command | Existing | Without `root`, the command needs a grant with `context: null` and returns the [tab overview](acl.md#the-tab-overview): the top-level traversables that the user agent's origin rules allow. With `root`, it needs a grant for the navigable and returns the tree of that navigable. Omits disallowed navigables and origins. |
 | `browsingContext.captureScreenshot` | Command | Existing | Returns a screenshot of a navigable. The user agent redacts cross-origin content that its origin rules disallow. |
 | `browsingContext.locateNodes` | Command | Existing, extended | Finds DOM elements by locator. The extension adds a locator for an `x`, `y` position and return sharedIds. |
 | `log.entryAdded` | Event | Existing | Contains a console message or uncaught JavaScript error from a navigable, if allowed by the user agent. |
