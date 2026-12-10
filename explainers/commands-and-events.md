@@ -16,7 +16,7 @@ Session commands and events:
 | `session.end` | Command | Existing | Ends the current session. |
 | `session.subscribe` | Command | Existing | Subscribes to any events. The user agent emits only events allowed by the ACL. |
 | `session.unsubscribe` | Command | Existing | Unsubscribes from events. |
-| [`session.requestAccess`](acl.md#sessionrequestaccess) | Command | New | Requests access. The parameters are `grants`, a list of items with `commands`, `events`, and optional `context`, and an optional `reason`. The result contains the ids of the new access grants. If the request is denied, the command returns an error. |
+| [`session.requestAccess`](acl.md#sessionrequestaccess) | Command | New | Requests access. The parameters are `grants`, a list of items with `commands`, `events`, and optional `context`, and an optional `reason`. The result contains the new access grants as full grant objects. If the request is denied, the command returns an error. |
 | [`session.revokeAccess`](acl.md#sessionrevokeaccess) | Command | New | Retracts access. The parameter is `grants`, a list of grant ids. |
 | [`session.changed`](restricted-sessions.md#sessionchanged) | Event | New | Tells the agent that the user or the user agent changed the session access. The fields include `grants` and an optional `reason` explaining the change (for example, the user took over control, the page navigated to a disallowed origin, or the user granted access to another navigable). No subscription is necessary. |
 
