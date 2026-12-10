@@ -124,7 +124,7 @@ browser.action.onClicked.addListener(async (tab) => {
     }
   });
 
-  // ... wait for the command with id 2 to finish and store the grant ids from the result ...
+  // ... wait for the command with id 2 to finish and store the grants from the result ...
 });
 ```
 

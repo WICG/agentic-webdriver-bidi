@@ -127,7 +127,7 @@ To process `session.requestAccess`, the user agent:
 3. Requests user or user-agent approval for any requested access that the active grants do not contain (using `params.reason` if provided). The user agent can show all items in one prompt.
 4. Returns an error if the user or the user agent denies any item or any part of an item. The error can contain a reason from the user agent.
 5. Adds one new grant with a new grant id to the session ACL for each item, and updates the [actuation UI](actuation-ui.md).
-6. Returns `{ grants }` with the ids of the new grants. The ids are in the same sequence as the items in `params.grants`.
+6. Returns `{ grants }` with the new [access grant](#the-access-control-list) objects. Each object has all fields of the grant, including its id. The objects are in the same sequence as the items in `params.grants`.
 
 The user agent grants the full request or returns an error. An error does not change the ACL. To get a partial result, the agent sends separate requests (see [#30](https://github.com/WICG/agentic-webdriver-bidi/issues/30) for error codes).
 
@@ -163,12 +163,30 @@ Response:
   "type": "success",
   "result": {
     "grants": [
-      "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-      "0b5f3c1e-2d4a-4e8b-9a6f-3c7d1e5b8a20"
+      {
+        "grant": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "source": "agent",
+        "reason": "Compare the two product pages that the user selected.",
+        "commands": ["browsingContext.getTree", "browsingContext.captureScreenshot"],
+        "events": ["browsingContext.navigationCommitted"],
+        "context": "A1B2C3",
+        "active": true
+      },
+      {
+        "grant": "0b5f3c1e-2d4a-4e8b-9a6f-3c7d1e5b8a20",
+        "source": "agent",
+        "reason": "Compare the two product pages that the user selected.",
+        "commands": ["browsingContext.getTree", "browsingContext.captureScreenshot"],
+        "events": ["browsingContext.navigationCommitted"],
+        "context": "D4E5F6",
+        "active": true
+      }
     ]
   }
 }
 ```
+
+The result contains only the new grants. It does not contain the other grants in the ACL. The agent uses the `grant` field of each object in [`session.revokeAccess`](#sessionrevokeaccess).
 
 In this example, the agent requests access to a command that does not target a navigable:
 
@@ -265,6 +283,14 @@ Each `session.requestAccess` call adds one grant for each requested item, and `s
 - Concurrent requests do not overwrite each other.
 - The pattern is similar to `session.subscribe` and `session.unsubscribe` with subscription ids, which clients already implement.
 - Grants with source `"user"` or `"userAgent"` remain independent. The agent cannot revoke them.
+
+### `session.requestAccess` returns full grants
+
+The result of `session.requestAccess` contains the full grant objects, not only the grant ids. This design has these advantages:
+
+- The result has the same grant format as `session.changed`. The agent uses one data type for the two messages.
+- The agent gets the fields that the user agent sets, such as `source` and `active`, without a second message.
+- The agent does not copy the request parameters to build its local copy of the ACL.
 
 ### A `source` field instead of a `null` id
 

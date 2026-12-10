@@ -136,14 +136,14 @@ sequenceDiagram
     Agent->>UA: session.requestAccess (grants with observation commands, optional reason)
     UA->>User: access prompt (optional)
     User-->>UA: decision
-    UA-->>Agent: grant ids
+    UA-->>Agent: new grants
     UA->>User: observation UI (optional)
     Agent->>UA: observation commands in the granted navigables
     UA-->>Agent: results
     Agent->>UA: session.requestAccess (grants with actuation commands, optional reason)
     UA->>User: access prompt (optional)
     User-->>UA: decision
-    UA-->>Agent: grant ids, or error with denial reason
+    UA-->>Agent: new grants, or error with denial reason
     UA->>User: actuation UI with pause and stop controls
     Agent->>UA: actuation commands in the granted navigables
     UA-->>Agent: results and allowed events
