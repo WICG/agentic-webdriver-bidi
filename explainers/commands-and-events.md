@@ -16,7 +16,7 @@ Session commands and events:
 | `session.end` | Command | Existing | Ends the current session. |
 | `session.subscribe` | Command | Existing | Subscribes to any events. The user agent emits only events allowed by the ACL. |
 | `session.unsubscribe` | Command | Existing | Unsubscribes from events. |
-| [`session.requestAccess`](acl.md#sessionrequestaccess) | Command | New | Requests access. The parameters are `grants`, a list of items with `commands`, `events`, and optional `context`, and an optional `reason`. The result contains the new access grants as full grant objects. If the request is denied, the command returns an error. |
+| [`session.requestAccess`](acl.md#sessionrequestaccess) | Command | New | Requests access. The parameters are `grants`, a list of items with `commands`, `events`, and optional `context` or `userContext`, and an optional `reason`. The result contains the new access grants as full grant objects. If the request is denied, the command returns an error. |
 | [`session.revokeAccess`](acl.md#sessionrevokeaccess) | Command | New | Retracts access. The parameter is `grants`, a list of grant ids. |
 | [`session.changed`](restricted-sessions.md#sessionchanged) | Event | New | Tells the agent that the user or the user agent changed the session access. The fields include `grants` and an optional `reason` explaining the change (for example, the user took over control, the page navigated to a disallowed origin, or the user granted access to another navigable). No subscription is necessary. |
 
@@ -24,7 +24,7 @@ Commands and events that observe navigables:
 
 | Name | Type | Status | Description |
 | :--- | :--- | :--- | :--- |
-| `browsingContext.getTree` | Command | Existing | Without `root`, the command needs a grant with `context: null` and returns the [tab overview](acl.md#the-tab-overview): the top-level traversables that the user agent's origin rules allow. With `root`, it needs a grant for the navigable and returns the tree of that navigable. Omits disallowed navigables and origins. |
+| `browsingContext.getTree` | Command | Existing | Without `root`, the command needs a global grant and returns the [tab overview](acl.md#the-tab-overview): the top-level traversables that the user agent's origin rules allow. With `root`, it needs a grant for the navigable and returns the tree of that navigable. Omits disallowed navigables and origins. |
 | `browsingContext.captureScreenshot` | Command | Existing | Returns a screenshot of a navigable. The user agent redacts cross-origin content that its origin rules disallow. |
 | `browsingContext.locateNodes` | Command | Existing, extended | Finds DOM elements by locator. The extension adds a locator for an `x`, `y` position and return sharedIds. |
 | `log.entryAdded` | Event | Existing | Contains a console message or uncaught JavaScript error from a navigable, if allowed by the user agent. |
@@ -40,7 +40,7 @@ Commands that change navigables:
 
 | Name | Type | Status | Description |
 | :--- | :--- | :--- | :--- |
-| `browsingContext.create` | Command | Existing | Creates a navigable. This command is not an actuation command, because the agent cannot actuate the new navigable without explicit access. |
+| `browsingContext.create` | Command | Existing | Creates a navigable. This command is not an actuation command, because the agent cannot actuate the new navigable without a navigable grant or a user-context grant. With the `userContext` parameter, the session must have an active user-context grant for that user context. |
 | `browsingContext.close` | Command | Existing | Closes a navigable. |
 | `browsingContext.navigate` | Command | Existing | Navigates a navigable. |
 | `browsingContext.reload` | Command | Existing | Reloads a navigable. |
@@ -50,6 +50,15 @@ Commands that change navigables:
 | `input.releaseActions` | Command | Existing | Releases all keys and pointer buttons that are in the pressed state in a navigable. |
 | `script.callFunction` | Command | Existing, restricted | Calls a function in a navigable (for example with `sharedId` node references from `browsingContext.locateNodes`). `target` must specify a browsing context and a non-empty `sandbox`. Awaits promises when `awaitPromise` is `true` and returns a serialized result (`script.RemoteValue`). |
 | `script.evaluate` | Command | Existing, restricted | Evaluates script in a navigable. `target` must specify a browsing context and a non-empty `sandbox`. Awaits promises when `awaitPromise` is `true` and returns a serialized result (`script.RemoteValue`). |
+
+Commands for user contexts:
+
+| Name | Type | Status | Description |
+| :--- | :--- | :--- | :--- |
+| `browser.createUserContext` | Command | Existing | Creates a user context. The new user context has no tabs and no stored data. The agent then requests [user-context grants](acl.md#user-context-grants) for it. |
+| `browser.removeUserContext` | Command | Existing, restricted | Removes a user context and closes its tabs. The user agent allows it only for a user context that this session created. |
+
+These two commands do not target a navigable. They are valid only in a global grant.
 
 `input.performActions` does not tell the agent the result of an action ([#5](https://github.com/WICG/agentic-webdriver-bidi/issues/5)). The agent needs this feedback:
 
