@@ -26,7 +26,7 @@ The value of `context` selects the scope of the grant:
 
 `browsingContext.getTree` is valid in both types of grant:
 
-- In a grant with `context: null`, it allows the command without `root`. The result is an overview of the top-level traversables (tabs) of the user.
+- In a grant with `context: null`, it allows the command without `root`. The result is an overview of the top-level traversables (tabs) that the user or the user agent decides to share.
 - In a grant for a navigable, it allows the command with `root` in that navigable. It also adds the child navigables of that navigable to the result of the command without `root`.
 
 The `commands` and `events` lists can contain only the commands and events in [Commands and events in a restricted session](commands-and-events.md#commands-and-events-in-a-restricted-session).
@@ -79,7 +79,7 @@ The ACL does not control these commands and events. They are always available in
 
 `browsingContext.getTree` without `root` gives the agent an overview of the open tabs. The agent can send it only if an active grant with `context: null` contains `browsingContext.getTree`.
 
-With this grant, the result contains each top-level traversable that the origin rules of the user agent allow. This includes the top-level traversables without a dedicated context-scoped grant. The user or the user agent can select the tabs that are visible in the overview. For a top-level traversable without a grant that contains `browsingContext.getTree`, the result contains no child navigables. This is the same result as `maxDepth: 0`.
+With this grant, the result contains only the top-level traversables that the user or the user agent decides to share, if the origin rules of the user agent allow them. These can include the top-level traversables without a dedicated context-scoped grant. For a top-level traversable without a grant that contains `browsingContext.getTree`, the result contains no child navigables. This is the same result as `maxDepth: 0`.
 
 The overview discloses data about tabs that the agent cannot access, for example the URL of each tab. Thus the agent must request this grant, and the user or the user agent must approve it. The grant does not allow any other command in these tabs. To read a tab or to act in it, the agent requests a grant for that navigable.
 
@@ -90,7 +90,7 @@ The agent uses the overview to find an existing tab, for example a tab that the 
 When the agent sends a command or the user agent prepares an event, the user agent checks the session ACL and its origin rules (see [#30](https://github.com/WICG/agentic-webdriver-bidi/issues/30) for error codes, [#8](https://github.com/WICG/agentic-webdriver-bidi/issues/8) for pausing instead of aborting, and [#35](https://github.com/WICG/agentic-webdriver-bidi/issues/35) for pause/resume):
 
 1. **Always-available session operations.** If the operation is `session.status`, `session.end`, `session.subscribe`, `session.unsubscribe`, `session.requestAccess`, `session.revokeAccess`, or `session.changed`, allow it.
-2. **`browsingContext.getTree` without `root`.** Allow the command only if an active grant with `context: null` contains `browsingContext.getTree` in `commands`. Return each top-level traversable `T` whose document origin the user agent allows for the [tab overview](#the-tab-overview). Return the child navigables of `T` only if an active grant for `T` contains `browsingContext.getTree` in `commands`, and the user agent allows it for the document origin of each child. An event for new tabs or action feedback is a separate topic ([#5](https://github.com/WICG/agentic-webdriver-bidi/issues/5)).
+2. **`browsingContext.getTree` without `root`.** Allow the command only if an active grant with `context: null` contains `browsingContext.getTree` in `commands`. Return each top-level traversable `T` that the user or the user agent decides to share in the [tab overview](#the-tab-overview), if the user agent allows its document origin. Return the child navigables of `T` only if an active grant for `T` contains `browsingContext.getTree` in `commands`, and the user agent allows it for the document origin of each child. An event for new tabs or action feedback is a separate topic ([#5](https://github.com/WICG/agentic-webdriver-bidi/issues/5)).
 3. **Operations without a navigable target.** If the command or event does not target any navigable (such as `browsingContext.create`), allow it only if an active grant with `context: null` contains it.
 4. **Navigable and origin check.** For a command targeting navigable `N` with document origin `O`, or an event from `(N, O)`:
    - Let `T` be the top-level traversable of `N`.
