@@ -12,7 +12,7 @@ User agents are encouraged to show dedicated UI while an agent actuates a naviga
 
 ## ACL as the signal
 
-The [ACL](acl.md) is the signal for this UI. The user agent controls the UI. A navigable is an actuated navigable while an active grant for it contains at least one actuation command. The `source` of the grant can be the agent, the user, or the user agent. Thus:
+The [ACL](acl.md) is the signal for this UI. The user agent controls the UI. A navigable is an actuated navigable while an active grant for it contains at least one actuation command. The grant can be a navigable grant or a user-context grant. The `source` of the grant can be the agent, the user, or the user agent. Thus:
 
 - The actuation starts when the user agent adds an active grant that contains an actuation command for the navigable. This occurs when `session.requestAccess` succeeds, or when the user or the user agent adds such a grant.
 - The actuation ends when no active grant for the navigable contains an actuation command. This occurs when the agent retracts the access with `session.revokeAccess`, or when the user or the user agent revokes or suspends it. It also occurs when the navigable closes (see [#37](https://github.com/WICG/agentic-webdriver-bidi/issues/37)) or the session ends.
@@ -20,7 +20,9 @@ The [ACL](acl.md) is the signal for this UI. The user agent controls the UI. A n
 
 The actuation continues across navigations in the navigable, and across commands that are not actuation commands. To run an actuation command in that navigable, the user agent's origin rules must also allow the command on the target document origin. The agent can request access to more than one navigable at the same time. Each of these navigables is an actuated navigable.
 
-Actuation commands always target a navigable, so they are not valid in a grant with `context: null`. A navigable is an actuated navigable only while an active grant for it contains at least one actuation command. Thus the user agent always knows which navigables the agent can actuate.
+A user-context grant with an actuation command makes each tab of the user context an actuated navigable. This includes the tabs that the user opens in that user context ([U10.1](use-cases.md#u101-the-agent-opens-new-tabs-without-asking-for-access-to-each-one)).
+
+Actuation commands always target a navigable, so they are not valid in a global grant. A navigable is an actuated navigable only while an active grant for it contains at least one actuation command. Thus the user agent always knows which navigables the agent can actuate.
 
 ## Actuation commands
 
