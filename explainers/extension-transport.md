@@ -115,9 +115,8 @@ browser.action.onClicked.addListener(async (tab) => {
     params: {
       grants: [
         {
-          commands: ["browsingContext.captureScreenshot"],
-          events: [],
-          context: navigableId
+          context: navigableId,
+          level: "read"
         }
       ],
       reason: "Read the tab that the user selected."

@@ -3,62 +3,69 @@
 > [!NOTE]
 > This document is a part of the [Agentic extensions for WebDriver BiDi](../README.md#introduction) proposal. The proposal is in incubation. All names and data shapes can change.
 
-This document shows how an agent harness uses a [restricted session](restricted-sessions.md) with an LLM tool-calling loop. It covers tool-to-permission mapping, tool schemas, a system prompt, and a full task walkthrough. See [Access control lists](acl.md) for the `session.requestAccess` and `session.revokeAccess` protocol details, [Commands and events](commands-and-events.md) for supported operations, and [Actuation UI](actuation-ui.md) for how active grants control browser UI.
+This document shows how an agent harness uses a [restricted session](restricted-sessions.md) with an LLM tool-calling loop. It covers tool-to-level mapping, tool schemas, a system prompt, and a full task walkthrough. See [Access control lists](acl.md) for the access levels and the `session.requestAccess` and `session.revokeAccess` protocol details, [Commands and events](commands-and-events.md) for supported operations, and [Actuation UI](actuation-ui.md) for how acquired access controls browser UI.
 
 ## Design learnings
 
 Building a browser agent on restricted WebDriver BiDi sessions shows five practical patterns:
 
-1. **Map tool names to BiDi permissions in the harness.** Do not ask the model to construct raw `session.requestAccess` payloads with BiDi command and event names. Pair each high-level tool with its required BiDi commands and events in code. Expose a `requestAccess` tool that accepts `toolNames` and `reason`, then translate `toolNames` into a deduplicated `session.requestAccess` call. This removes protocol trivia from the prompt and prevents invalid command names.
-2. **Plan tool calls before requesting access.** A restricted session starts with no access grants (or only user-agent defaults). Instruct the model to plan which tools the task needs first, then call `requestAccess` once for those minimum `toolNames` with a short user-facing `reason`. One upfront request lets the browser show a single clear approval prompt instead of prompting on every action.
-3. **Add grants incrementally when plans change.** Access grants are independent and additive. If the task later needs another tool, the model calls `requestAccess` again for the additional `toolNames`. New grants add to active grants without overwriting earlier grants. Because `session.requestAccess` is all-or-nothing, validating `toolNames` in the harness avoids rejecting valid requests due to typos.
-4. **Revoke grants in the harness when the user task finishes.** Do not expose a `revokeAccess` tool to the model. Per-step revocation is too granular, forces the model to track grant ids, and can cause actuation UI to flicker between actions. Instead, the harness tracks each grant id returned by `session.requestAccess`. When the user task finishes, the harness sends one `session.revokeAccess` call with all tracked grant ids. This drops permissions promptly and lets the user agent clear actuation UI cleanly.
+1. **Map tool names to access levels in the harness.** Do not ask the model to construct raw `session.requestAccess` payloads. Pair each high-level tool with its required [access level](acl.md#access-levels) in code. Expose a `requestAccess` tool that accepts `toolNames` and `reason`, then translate `toolNames` into the highest required level. Each level includes the lower levels, so one grant covers all planned tools in a navigable. This removes protocol trivia from the prompt and prevents invalid levels.
+2. **Plan tool calls before requesting access.** A restricted session starts with no access grants. Instruct the model to plan which tools the task needs first, then call `requestAccess` once for those minimum `toolNames` with a short user-facing `reason`. One upfront request lets the browser show a single clear approval prompt instead of prompting on every action.
+3. **Add grants incrementally when plans change.** Access grants are independent and additive. If the task later needs a tool at a higher level, the model calls `requestAccess` again for the additional `toolNames`. New grants add to active grants without overwriting earlier grants. Because `session.requestAccess` is all-or-nothing, validating `toolNames` in the harness avoids rejecting valid requests due to typos.
+4. **Revoke grants in the harness when the user task finishes.** Do not expose a `revokeAccess` tool to the model. Per-step revocation is too granular, forces the model to track grant ids, and can cause actuation UI to flicker between actions. Instead, the harness tracks each grant id returned by `session.requestAccess`. When the user task finishes, the harness sends one `session.revokeAccess` call with all tracked grant ids. This drops access promptly and lets the user agent clear actuation UI cleanly. The revocation does not change the allowed access, so a later task can acquire the same level again without a prompt.
 5. **Stop on access denials or user revocations.** Instruct the model to check the returned `grants` array before calling tools. If `requestAccess` fails or a later tool fails with an access error (for example, after a [`session.changed`](restricted-sessions.md#sessionchanged) revocation or suspension), the model informs the user instead of retrying in a loop.
 
-## Associating tools with BiDi commands and events
+## Associating tools with access levels
 
-Define each agent tool together with the BiDi `commands` and `events` it needs in a restricted session:
+Define each agent tool together with the [access level](acl.md#access-levels) it needs in a restricted session:
 
-| Agent tool | Required BiDi `commands` | Required BiDi `events` | Scope |
+| Agent tool | BiDi command | Required level | Scope |
 | :--- | :--- | :--- | :--- |
-| `locate_elements` | `browsingContext.locateNodes` | `[]` | Active `navigableId` |
-| `navigate` | `browsingContext.navigate` | `[]` | Active `navigableId` |
-| `click` | `input.performActions` | `[]` | Active `navigableId` |
-| `type` | `input.performActions` | `[]` | Active `navigableId` |
-| `screenshot` | `browsingContext.captureScreenshot` | `[]` | Active `navigableId` |
-| `evaluate_script` | `script.evaluate` | `[]` | Active `navigableId` |
-| `call_page_function` | `script.callFunction` | `[]` | Active `navigableId` |
+| `locate_elements` | `browsingContext.locateNodes` | `read` | Active `navigableId` |
+| `navigate` | `browsingContext.navigate` | `act` | Active `navigableId` |
+| `click` | `input.performActions` | `act` | Active `navigableId` |
+| `type` | `input.performActions` | `act` | Active `navigableId` |
+| `screenshot` | `browsingContext.captureScreenshot` | `read` | Active `navigableId` |
+| `evaluate_script` | `script.evaluate` | `mutate` | Active `navigableId` |
+| `call_page_function` | `script.callFunction` | `mutate` | Active `navigableId` |
 
-When the model calls `requestAccess`, the harness validates `toolNames`, deduplicates the required commands and events, and sends `session.requestAccess`:
+When the model calls `requestAccess`, the harness validates `toolNames`, selects the highest required level, and sends `session.requestAccess`:
 
 ```js
-const TOOL_ACCESS_REQUIREMENTS = new Map([
-  ['locate_elements', { commands: ['browsingContext.locateNodes'], events: [] }],
-  ['navigate', { commands: ['browsingContext.navigate'], events: [] }],
-  ['click', { commands: ['input.performActions'], events: [] }],
-  ['type', { commands: ['input.performActions'], events: [] }],
-  ['screenshot', { commands: ['browsingContext.captureScreenshot'], events: [] }],
-  ['evaluate_script', { commands: ['script.evaluate'], events: [] }],
-  ['call_page_function', { commands: ['script.callFunction'], events: [] }],
+// Ascending order, so the array index compares levels.
+const LEVELS = ['read', 'act', 'mutate'];
+
+// The harness owns this map, so the model never sees protocol names.
+const TOOL_LEVELS = new Map([
+  ['locate_elements', 'read'],
+  ['navigate', 'act'],
+  ['click', 'act'],
+  ['type', 'act'],
+  ['screenshot', 'read'],
+  ['evaluate_script', 'mutate'],
+  ['call_page_function', 'mutate'],
 ]);
 
-function resolveToolAccess(toolNames) {
-  const commands = new Set();
-  const events = new Set();
+function resolveToolLevel(toolNames) {
+  // Below 'read', so an empty plan is caught after the loop.
+  let highest = -1;
 
   for (const name of toolNames) {
-    const req = TOOL_ACCESS_REQUIREMENTS.get(name);
-    if (!req) {
+    const level = TOOL_LEVELS.get(name);
+    // A typo would fail the whole all-or-nothing request.
+    if (!level) {
       throw new Error(`Unknown tool name: ${name}`);
     }
-    for (const command of req.commands) commands.add(command);
-    for (const event of req.events) events.add(event);
+    // Levels include lower ones, so the highest level covers every tool.
+    highest = Math.max(highest, LEVELS.indexOf(level));
   }
 
-  return {
-    commands: Array.from(commands),
-    events: Array.from(events),
-  };
+  // An empty plan needs no access, so send no request.
+  if (highest < 0) {
+    throw new Error('toolNames must not be empty');
+  }
+
+  return LEVELS[highest];
 }
 ```
 
@@ -69,7 +76,7 @@ Expose `requestAccess` with an explicit `enum` of valid tool names so the model 
 ```json
 {
   "name": "requestAccess",
-  "description": "Request access grants for planned tool calls in the restricted WebDriver BiDi session. Translates toolNames into required BiDi commands and events and sends session.requestAccess.",
+  "description": "Request access grants for planned tool calls in the restricted WebDriver BiDi session. Translates toolNames into the required access level and sends session.requestAccess.",
   "parameters": {
     "type": "OBJECT",
     "properties": {
@@ -109,7 +116,7 @@ This prompt excerpt teaches the model the plan-request-act lifecycle:
 Restricted session access grants workflow:
 - Each task opens a restricted WebDriver BiDi session with no initial access grants.
 - First, plan which browser tool calls the task will make.
-- Before calling any browser tool, call requestAccess with only the minimum planned toolNames and a short, clear user-facing reason. The harness translates toolNames into the required WebDriver BiDi commands and events.
+- Before calling any browser tool, call requestAccess with only the minimum planned toolNames and a short, clear user-facing reason. The harness translates toolNames into the required WebDriver BiDi access level.
 - Inspect the returned grants array before proceeding. Only call tools covered by an active returned grant.
 - Access grants are independent and additive: if the task later needs additional tools, call requestAccess again with those toolNames to add new grants without overwriting earlier grants. Each request is all-or-nothing, so any invalid tool name or scope rejects the whole request.
 - The harness revokes all task grants automatically when the user task finishes.
@@ -154,7 +161,7 @@ The model plans to call `screenshot`, `locate_elements`, and `click`, then reque
 
 ### 3. Harness translates `toolNames` to `session.requestAccess`
 
-The harness resolves `toolNames` to deduplicated BiDi commands and sends `session.requestAccess` scoped to `A1B2C3`:
+The harness resolves `toolNames` to the highest required level, `act` for `click`, and sends `session.requestAccess` scoped to `A1B2C3`:
 
 ```json
 {
@@ -163,13 +170,8 @@ The harness resolves `toolNames` to deduplicated BiDi commands and sends `sessio
   "params": {
     "grants": [
       {
-        "commands": [
-          "browsingContext.captureScreenshot",
-          "browsingContext.locateNodes",
-          "input.performActions"
-        ],
-        "events": [],
-        "context": "A1B2C3"
+        "context": "A1B2C3",
+        "level": "act"
       }
     ],
     "reason": "Capture a screenshot and click the 'More information' link."
@@ -187,15 +189,9 @@ The user agent approves the request and returns the created grant:
     "grants": [
       {
         "grant": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-        "source": "agent",
         "reason": "Capture a screenshot and click the 'More information' link.",
-        "commands": [
-          "browsingContext.captureScreenshot",
-          "browsingContext.locateNodes",
-          "input.performActions"
-        ],
-        "events": [],
         "context": "A1B2C3",
+        "level": "act",
         "active": true
       }
     ]
@@ -203,11 +199,11 @@ The user agent approves the request and returns the created grant:
 }
 ```
 
-The harness records the returned grant id (`7c9e6679-7425-40de-944b-e07fc1f90ae7`) and returns `{ "ok": true, "toolNames": [...], "grants": [...] }` to the model.
+If the approval raised the allowed access of `A1B2C3`, the user agent also sends `session.changed` after the result. The harness records the returned grant id (`7c9e6679-7425-40de-944b-e07fc1f90ae7`) and returns `{ "ok": true, "toolNames": [...], "grants": [...] }` to the model.
 
 ### 4. Model executes the planned tools
 
-The model checks that the grant is active and calls `screenshot`, `locate_elements`, and `click` in turn. The grant stays active until the user task finishes.
+The model checks that the grant is active and calls `screenshot`, `locate_elements`, and `click` in turn. The `act` grant also allows the `read` tools. The grant stays active until the user task finishes.
 
 ### 5. Harness revokes access when the user task finishes
 
